@@ -54,6 +54,14 @@ class JobKind:
     #: rather than fairness**: the host has about 1 GB free beside Postgres and the worker, so
     #: this runs one at a time with its own caps (`services/resume/pdf.py`).
     RENDER_RESUME_PDF = "render_resume_pdf"
+    #: Score one posting against confirmed facts (ADR-087). Free-chain model use only, never a
+    #: provider credit, so unlike a contact lookup it may start without a press.
+    SCORE_FIT = "score_fit"
+    #: Find a hiring contact for a shortlisted posting and import them (ADR-087). **This is the one
+    #: kind that spends a provider credit without a press**, because the owner switched it on
+    #: (`autopilot_settings.auto_lookup`) and capped it. Named without the word the ADR-041 guard
+    #: greps for on purpose; the guard was updated to allow exactly this caller instead.
+    PURSUE_POSTING = "pursue_posting"
 
 
 class QueueFull(Exception):

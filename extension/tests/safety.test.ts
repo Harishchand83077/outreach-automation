@@ -77,11 +77,35 @@ describe("the package cannot do what it promises not to", () => {
         // suggestion into it is the whole feature. The rule is about the *page*, and the panel
         // has no handle on the page at all -- it never messages the content script, which is
         // itself asserted below.
-        .filter((path) => !(pattern.source.includes("value") && path.endsWith("panel.ts")));
+        .filter((path) => !(pattern.source.includes("value") && path.endsWith("panel.ts")))
+        // ADR-087: `fillform.ts` is the one file allowed to write a field and tell the page, and
+        // only for the two patterns below. Everything else about it is held by the next test.
+        .filter(
+          (path) =>
+            !(
+              path.endsWith("fillform.ts") &&
+              (pattern.source.includes("value") || pattern.source.includes("dispatchEvent"))
+            ),
+        );
 
       expect(offenders.map((path) => path.replace(SRC, "src"))).toEqual([]);
     });
   }
+
+  it("fills on a press only, and never submits, clicks, uploads or ticks anything (ADR-087)", () => {
+    const fill = code(join(SRC, "fillform.ts"));
+
+    expect(fill).not.toMatch(/\.submit\s*\(|requestSubmit|\.click\s*\(|FormData|DataTransfer/);
+    expect(fill).not.toMatch(/\.checked|\.files/);
+    // Plain text controls only, and a field that already has text is never overwritten.
+    expect(fill).toContain("already has text");
+    expect(fill).toMatch(/password/);
+    // It is reached from collect.ts alone, which the panel runs on a press.
+    const users = files.filter((path) => /from "\.\/fillform"/.test(code(path)));
+    expect(users.map((path) => path.replace(SRC, "src"))).toEqual([
+      expect.stringMatching(/collect\.ts$/),
+    ]);
+  });
 
   it("has no channel from the panel back into the page", () => {
     // The strongest form of "it cannot fill the form": even if the panel wanted to, there is

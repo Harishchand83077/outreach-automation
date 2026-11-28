@@ -38,3 +38,41 @@ Claude may help with the open-web half: for a person in **People to look up**, s
 company's own site or press for a published work address or the company's email pattern, and tell
 the owner what it found and the source. The owner records the address in the dashboard.
 Never guess-and-verify addresses by sending.
+
+## Workflow 4: apply assist (fill a form the owner is applying on)
+
+Use on a company's own application form or an ATS page (Greenhouse, Lever, Ashby, Workable). The
+extension only suggests by design (ADR-039); this is the supervised way to fill.
+
+1. Read the question labels off the page. Call `get_application_answers` with them.
+2. Fill **only** fields that came back approved. Leave every `NEEDS_USER` field blank and list
+   them for the owner. Never write an answer from memory, a resume or a guess.
+3. Do not upload files, tick consent or terms boxes, or press submit. The owner does those.
+4. Not on LinkedIn "Easy Apply" or any logged-in LinkedIn flow (ADR-084).
+
+## Workflow 5: a shortlisted job
+
+1. `list_job_posts`, then `get_application_pack` for a posting the owner names: fit, recruiters
+   already found, people they already know, and the note to paste for each.
+2. Show the owner the notes and the profile links. **They send the connection requests**; Claude
+   does not drive LinkedIn or send messages for them.
+3. `search_workspace` first, so nothing already known is researched twice.
+
+## Workflow 6: LinkedIn connection requests and messages (owner-authorised, ADR-088)
+
+The owner authorised this on 2026-11-28 for their own account. **It breaks LinkedIn's terms on
+automation and can get the account limited or restricted; the owner accepted that risk.** The
+app itself still never fetches or drives LinkedIn. Claude in Chrome does this, in the owner's
+browser, only when the owner asks in chat in that session:
+
+1. Take people and notes from `get_application_pack` (recruiters, referrals) for the posting the
+   owner names. Never invent a person, a note or a fact about the owner (hard rule 6).
+2. **Show the owner the exact list: name, profile link and the exact text for each. Wait for a
+   clear yes for that batch.** A yes covers that batch only.
+3. Open each profile in a new tab, press Connect, add the note (or send the message to an
+   existing connection) and send. Slow and human-paced, **at most 10 in a session**.
+4. Stop at once and tell the owner on any CAPTCHA, warning, "you've reached the limit" notice,
+   login prompt or anything unexpected. Do not retry, work around a limit or switch accounts
+   (hard rule 8).
+5. Report what was sent to whom. Do not scrape profiles, lists or search results beyond the people
+   named, and do not run this on a schedule.

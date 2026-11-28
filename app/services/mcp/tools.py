@@ -41,8 +41,10 @@ from app.db.models import (
     SignalEvent,
 )
 from app.db.repo import OrgContext
+from app.services.autopilot import pack as autopilot_pack
 from app.services.brief import build as brief_build
 from app.services.candidate import fit_store, profile
+from app.services.candidate import profile as candidate_profile
 from app.services.graph import store as graph
 from app.services.mcp import proposals, protocol
 from app.services.search import workspace as workspace_search
@@ -549,6 +551,85 @@ async def _list_job_posts(
     return (f"{headline}\n\n{bodies}" if bodies else headline), {"job_posts": posts}
 
 
+async def _get_application_answers(
+    session: AsyncSession, ctx: OrgContext, args: dict[str, Any]
+) -> tuple[str, Any]:
+    """The person's own approved answer for each question on an application form (ADR-087).
+
+    **A question with no approved answer comes back as NEEDS_USER, never a guess.** The matcher is
+    the one the extension uses, so the two cannot disagree. Database only: no model runs. The
+    caller (the person's own Claude in Chrome) fills what is returned and stops before submitting.
+    """
+    raw = args.get("questions")
+    if not isinstance(raw, list) or not raw:
+        return "Give the form's question labels as a list.", None
+    questions = [" ".join(str(one).split())[:300] for one in raw[:60] if str(one).strip()]
+    answers: list[dict[str, Any]] = []
+    lines: list[str] = []
+    for question in questions:
+        match = await candidate_profile.match_question(session, ctx, label=question)
+        answers.append(
+            {
+                "question": question,
+                "answer": match.answer if match else None,
+                "state": "confirmed" if match else "needs_user",
+            }
+        )
+        lines.append(f"- {question}: " + (match.answer if match else "NEEDS_USER"))
+    lines.append(
+        "Fill only the confirmed answers. Leave every NEEDS_USER field blank and tell the person. "
+        "Do not upload files, accept terms, or press submit: the person does that."
+    )
+    return "\n".join(lines), {"answers": answers}
+
+
+async def _get_application_pack(
+    session: AsyncSession, ctx: OrgContext, args: dict[str, Any]
+) -> tuple[str, Any]:
+    """Who to contact for one posting, with notes to paste, and who is already known (ADR-087).
+
+    Database only: no lookup runs, no credit is spent and nothing is contacted. Recruiter names and
+    headlines were read off pages by somebody else, so each is wrapped before it leaves.
+    """
+    post_id = args.get("job_post_id")
+    try:
+        parsed = uuid.UUID(str(post_id))
+    except (ValueError, TypeError):
+        return "Give a job_post_id from list_job_posts.", None
+    built = await autopilot_pack.build_by_id(session, ctx, parsed)
+    if built is None:
+        return "No such job posting in your workspace.", None
+
+    lines = [f"{built['title']} at {built['company']['label']}"]
+    if built["fit"]:
+        lines.append(
+            f"Fit {round(float(built['fit']['score']) * 100)}% "
+            f"({'shortlisted' if built['shortlisted'] else 'below your threshold'})."
+        )
+    for step in built["next_steps"]:
+        lines.append(f"Next: {step}")
+    for one in built["recruiters"]:
+        who = (
+            f"{one['full_name']} ({one['title'] or 'no title'}), {one['profile_url'] or 'no link'}"
+        )
+        lines.append(
+            "Recruiter: "
+            + protocol.untrusted(who, source="recruiter", id=str(one["id"]))
+            + f"\n  Connection note to paste: {one['note']}"
+        )
+    for one in built["referrals"]:
+        lines.append(f"Knows someone: {one['full_name']} ({one['why']}). Note:\n{one['note']}")
+    lines.append(
+        "To act on any of this, the person pastes the note themselves. Do not send connection "
+        "requests or messages on their behalf."
+    )
+    structured = {
+        key: built[key]
+        for key in ("job_post_id", "title", "shortlisted", "next_steps", "threshold")
+    }
+    return "\n".join(lines), structured
+
+
 async def _get_fit_score(
     session: AsyncSession, ctx: OrgContext, args: dict[str, Any]
 ) -> tuple[str, Any]:
@@ -961,6 +1042,43 @@ CATALOGUE: tuple[Tool, ...] = (
         ),
         input_schema=_uuid_arg("job_post_id", "The posting's id, from list_job_posts."),
         handler=_get_fit_score,
+        returns_untrusted_text=True,
+    ),
+    Tool(
+        name="get_application_answers",
+        title="Answers for an application form",
+        description=(
+            "Given the question labels read off an application form, return the person's own "
+            "confirmed answer for each, or NEEDS_USER where there is none. Never invents an "
+            "answer. Use it to fill a form the person is applying on, then stop before submitting. "
+            "Reads the database only."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "questions": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "The form's question labels, as the page shows them.",
+                }
+            },
+            "required": ["questions"],
+            "additionalProperties": False,
+        },
+        handler=_get_application_answers,
+    ),
+    Tool(
+        name="get_application_pack",
+        title="Who to contact for a posting",
+        description=(
+            "For one job posting: its fit and whether it cleared the threshold, recruiters the "
+            "user already looked up or saved, people they already know at the company, and a short "
+            "connection note for each that the user pastes into LinkedIn themselves. Reads the "
+            "database only; nothing is looked up, spent or sent. "
+            f"{UNTRUSTED_NOTE}"
+        ),
+        input_schema=_uuid_arg("job_post_id", "The posting's id, from list_job_posts."),
+        handler=_get_application_pack,
         returns_untrusted_text=True,
     ),
     Tool(

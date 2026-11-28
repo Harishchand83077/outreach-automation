@@ -38,7 +38,7 @@ export interface ScanResult {
 }
 
 /** Controls that carry a question. A button or a hidden field is not one. */
-const CONTROL_SELECTOR = [
+export const CONTROL_SELECTOR = [
   "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset])",
   "textarea",
   "select",

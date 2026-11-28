@@ -21,6 +21,7 @@ from app.api.deps import (
     require_role,
 )
 from app.db.models import FitScoreRow, JobPost, WatchedBoard
+from app.services.autopilot import scoring as autopilot_scoring
 from app.services.candidate import fit_store
 from app.services.jobposts import intake
 from app.services.jobposts.feeds import FeedError, feed_url
@@ -72,6 +73,7 @@ async def paste_a_job_post(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from exc
+    await autopilot_scoring.enqueue_scores(session, user.ctx, [row])
     await session.commit()
     return {"job_post": _serialise(row), "created": created}
 

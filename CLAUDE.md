@@ -32,7 +32,9 @@ gate - is what remains.**
    which prints only OK/MISSING per variable *name*. The committed template is `env.example`
    (undotted, so it stays editable despite the `Read(./.env.*)` deny rule — see QUESTIONS.md Q-0).
 3. **No direct pushes to `main`, no force-push.** Everything goes through a PR.
-4. **No scraping LinkedIn.** `linkedin_url` is stored and displayed only. Never fetched.
+4. **No scraping LinkedIn.** `linkedin_url` is stored and displayed only. Never fetched by the app
+   or its worker. The one exception is the owner's own supervised Claude in Chrome sending
+   connection requests and messages in their browser, on their instruction (ADR-088).
 5. **Never spend money or create paid/cloud resources.** Stop and ask.
 6. **Never invent facts about the sender.** The drafter may assert only what maps to a campaign
    persona `proof_points` id or to cited research evidence.

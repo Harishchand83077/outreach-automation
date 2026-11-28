@@ -3067,6 +3067,46 @@ class SavedPerson(Base):
     )
 
 
+class AutopilotSettings(Base):
+    """How the job-hunt autopilot behaves for one workspace (ADR-087).
+
+    One row per workspace, created on first write. **No row means the defaults**, so adding the
+    table changed nobody's behaviour. The threshold is a fraction of a posting's own requirements
+    that confirmed facts matched (`fit_scores.score`), not a judgement about the person.
+    """
+
+    __tablename__ = "autopilot_settings"
+
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    #: A posting at or above this is shortlisted.
+    fit_threshold: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.6, server_default="0.6"
+    )
+    #: Score a posting by itself when it arrives with text. Spends the free model chain only.
+    auto_score: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    #: **Spend a provider credit by itself** when a posting clears the threshold (ADR-087, which
+    #: amends ADR-041 at the owner's instruction). Off unless somebody turns it on, and bounded by
+    #: `AUTO_LOOKUPS_PER_DAY` however it is set.
+    auto_lookup: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    #: Where an auto-found recruiter is imported. Required for the automatic path to run.
+    auto_campaign_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.campaigns.id", ondelete="SET NULL")
+    )
+    updated_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("fit_threshold >= 0 AND fit_threshold <= 1", name="ck_autopilot_threshold"),
+    )
+
+
 Index("ix_lead_notes_lead_id", LeadNote.lead_id)
 Index("ix_resume_versions_opportunity_id", ResumeVersion.opportunity_id)
 Index("ix_applications_opportunity_id", Application.opportunity_id)

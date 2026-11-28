@@ -61,6 +61,10 @@ def test_the_package_is_present_and_has_source() -> None:
 )
 def test_nothing_in_the_package_could_break(pattern: str, promise: str) -> None:
     offenders = [path.name for path in _sources() if re.search(pattern, _code(path))]
+    if "dispatchEvent" in pattern:
+        # ADR-087/088: `fillform.ts` fires `input` and `change` after a press-driven fill. Its
+        # other limits (no click, submit, upload, checkbox) are asserted in safety.test.ts.
+        offenders = [name for name in offenders if name != "fillform.ts"]
 
     assert offenders == [], f"{offenders} breaks the promise that {promise}"
 
@@ -74,7 +78,9 @@ def test_only_the_panels_own_textarea_is_ever_written() -> None:
     """
     writers = [path.name for path in _sources() if re.search(r"\.value\s*=(?!=)", _code(path))]
 
-    assert writers == ["panel.ts"]
+    # `fillform.ts` (ADR-088) writes the person's own approved answers into empty plain-text
+    # fields, on a press, and is the only file that may touch the page.
+    assert writers == ["fillform.ts", "panel.ts"]
 
 
 def test_there_is_no_channel_from_the_panel_into_the_page() -> None:

@@ -28,6 +28,7 @@ from app.api.deps import SessionDep
 from app.db.models import Capture, FitScoreRow, JobPost, SavedPerson, Suggestion
 from app.db.repo import OrgContext
 from app.services import api_tokens
+from app.services.autopilot import scoring as autopilot_scoring
 from app.services.candidate import profile
 
 router = APIRouter(tags=["extension"], prefix="/ext/v1")
@@ -229,6 +230,9 @@ async def capture_job(
             existing.body_text = body_text.strip()[:MAX_PAGE_CHARS]
         if existing.status == "open":
             existing.last_verified_at = now
+        await autopilot_scoring.enqueue_scores(
+            session, OrgContext(org_id=bearer.org_id), [existing]
+        )
         await session.commit()
         return {"job_post_id": str(existing.id), "created": False}
 
@@ -245,6 +249,8 @@ async def capture_job(
         created_at=now,
     )
     session.add(post)
+    await session.flush()
+    await autopilot_scoring.enqueue_scores(session, OrgContext(org_id=bearer.org_id), [post])
     await session.commit()
     await session.refresh(post)
     return {"job_post_id": str(post.id), "created": True}
