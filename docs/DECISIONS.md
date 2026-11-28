@@ -5513,3 +5513,10 @@ route, one state variable, no new endpoint). Rows get avatars and a spring focus
 tabs become a segmented control with a sliding highlight, and messages render as chat bubbles
 (yours right, theirs left) that rise in. Approval still goes through the Review queue; nothing in
 the Inbox sends or approves.
+
+## ADR-093 — Leads search is live, with quick filters and keyboard movement
+
+**Decision.** Typing in the Leads filters searches by itself after a 400 ms pause (the old form
+needed a press of Search; a request is never made mid-word). Six state chips with a sliding
+highlight sit above the form, and J/K, Enter and `/` move, open and search. Rows enter with a short
+stagger and show an avatar. No endpoint changed.
