@@ -3,6 +3,8 @@
    under prefers-reduced-motion, and the 3D scene never spins by itself in that case. */
 
 .cockpit {
+  /* The stage colour a lane or card overrides inline from its column; this is the default. */
+  --stage: var(--accent);
   position: relative;
   display: flex;
   flex-direction: column;
