@@ -1,0 +1,40 @@
+// Every restyled screen renders without throwing (server rendering: no DOM, so CI's Node is enough).
+// The two dashboard crashes so far blanked every screen and neither the build nor the unit suite
+// rendered anything.
+
+import React from "react";
+import { renderToString } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("./api", () => ({
+  getJson: vi.fn(async () => ({})),
+  postJson: vi.fn(async () => ({})),
+  putJson: vi.fn(async () => ({})),
+  deleteJson: vi.fn(async () => ({})),
+}));
+
+import Opportunities from "./Opportunities";
+import People from "./People";
+import Shortlist from "./Shortlist";
+import Today from "./Today";
+
+const noop = () => {};
+
+describe("screens render", () => {
+  it("Today", () => {
+    expect(renderToString(<Today />)).toContain("What is due");
+  });
+  it("Shortlist", () => {
+    expect(renderToString(<Shortlist campaign={null} onError={noop} onToast={noop} />)).toContain(
+      "Shortlist",
+    );
+  });
+  it("People", () => {
+    expect(renderToString(<People onError={noop} onToast={noop} />)).toContain("People to look up");
+  });
+  it("Opportunities", () => {
+    expect(() =>
+      renderToString(<Opportunities onError={noop} onToast={noop} />),
+    ).not.toThrow();
+  });
+});

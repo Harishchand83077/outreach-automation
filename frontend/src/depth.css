@@ -1,0 +1,359 @@
+/* The depth layer (ADR-090): light, glass and motion for every screen at once.
+ *
+ * This file deliberately *decorates* classes the other stylesheets define (it is the one place the
+ * "one owner per class" rule is bent): it adds depth, never layout, so no screen's structure moves.
+ * Colours are tokens or mixes of tokens, so the theme toggle leaves nothing behind. Every animation
+ * is switched off under prefers-reduced-motion at the bottom of the file.
+ */
+
+/* ------------------------------------------------------------------ the room */
+
+/* Two slow colour fields behind the content, fixed so they do not scroll with it. */
+.main {
+  position: relative;
+  isolation: isolate;
+}
+.main::before,
+.main::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  width: 46vw;
+  height: 46vw;
+  max-width: 720px;
+  max-height: 720px;
+  border-radius: 50%;
+  filter: blur(110px);
+  opacity: 0.2;
+  pointer-events: none;
+  animation: room-drift 26s ease-in-out infinite alternate;
+}
+.main::before {
+  top: -12vw;
+  right: -8vw;
+  background: radial-gradient(circle, var(--accent), transparent 68%);
+}
+.main::after {
+  bottom: -16vw;
+  left: 8vw;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 40%, #a06bff), transparent 68%);
+  animation-duration: 34s;
+  animation-direction: alternate-reverse;
+}
+@keyframes room-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-5vw, 4vw, 0) scale(1.18);
+  }
+}
+
+/* A screen arrives instead of appearing. */
+.content > * {
+  animation: rise 0.5s var(--ease-out) both;
+}
+.content > *:nth-child(2) {
+  animation-delay: 60ms;
+}
+.content > *:nth-child(3) {
+  animation-delay: 110ms;
+}
+.content > *:nth-child(4) {
+  animation-delay: 150ms;
+}
+.content > *:nth-child(n + 5) {
+  animation-delay: 180ms;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* ------------------------------------------------------------------ surfaces */
+
+.card {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(12px) saturate(1.25);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, white 6%, transparent) inset,
+    0 18px 40px -28px color-mix(in srgb, black 70%, transparent);
+  transition:
+    transform var(--normal) var(--ease-out),
+    border-color var(--normal) var(--ease),
+    box-shadow var(--normal) var(--ease);
+}
+.card:hover {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+}
+.card[data-interactive]:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, white 8%, transparent) inset,
+    0 26px 50px -26px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.page-title {
+  background: linear-gradient(120deg, var(--text) 30%, var(--accent-text) 75%, #b79bff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: -0.02em;
+}
+.page-head .eyebrow {
+  text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+/* ------------------------------------------------------------------ controls */
+
+.btn {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform var(--fast) var(--ease-out),
+    box-shadow var(--normal) var(--ease),
+    background-color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+.btn[data-variant="primary"] {
+  background-image: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #a06bff));
+  box-shadow: 0 10px 24px -12px var(--accent);
+}
+.btn[data-variant="primary"]:hover:not(:disabled) {
+  box-shadow: 0 14px 30px -10px var(--accent);
+}
+/* A light that sweeps across a primary button on hover. */
+.btn[data-variant="primary"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, color-mix(in srgb, white 35%, transparent) 50%, transparent 65%);
+  transform: translateX(-120%);
+}
+.btn[data-variant="primary"]:hover:not(:disabled)::after {
+  transform: translateX(120%);
+  transition: transform 0.7s var(--ease-out);
+}
+
+button:not(.btn):not(.nav-item):not([class*="cp-"]) {
+  transition: transform var(--fast) var(--ease-out), filter var(--fast);
+}
+button:not(.btn):not(:disabled):active {
+  transform: scale(0.97);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent), 0 0 24px -6px var(--accent);
+  transition: box-shadow var(--normal) var(--ease);
+}
+
+.nav-item {
+  transition:
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    transform var(--fast) var(--ease-out);
+}
+.nav-item:hover {
+  transform: translateX(3px);
+}
+.nav-item[aria-current="page"] {
+  background-image: linear-gradient(90deg, var(--accent-soft), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.nav-item[aria-current="page"] .nav-icon {
+  filter: drop-shadow(0 0 6px var(--accent));
+}
+
+/* ------------------------------------------------------------------ lists and numbers */
+
+.list-row {
+  transition:
+    background-color var(--fast) var(--ease),
+    transform var(--normal) var(--ease-out);
+  animation: rise 0.45s var(--ease-out) both;
+}
+.list-row:hover {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-hover));
+}
+.list > .list-row:nth-child(2) { animation-delay: 40ms; }
+.list > .list-row:nth-child(3) { animation-delay: 80ms; }
+.list > .list-row:nth-child(4) { animation-delay: 120ms; }
+.list > .list-row:nth-child(5) { animation-delay: 160ms; }
+.list > .list-row:nth-child(n + 6) { animation-delay: 200ms; }
+
+table tbody tr {
+  transition: background-color var(--fast) var(--ease);
+}
+table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.stat-grid .stat {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform var(--normal) var(--ease-out),
+    border-color var(--normal) var(--ease),
+    box-shadow var(--normal) var(--ease);
+}
+.stat-grid .stat::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), #a06bff, transparent);
+  opacity: 0.8;
+}
+.stat-grid .stat:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 34px -22px var(--accent);
+}
+.stat dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.funnel-fill {
+  transform-origin: left center;
+  animation: grow 0.9s var(--ease-out) both;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ------------------------------------------------------------------ empty and loading */
+
+.empty-icon {
+  animation: float 4.5s ease-in-out infinite;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 10%, transparent), 0 0 34px -6px var(--accent);
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* ------------------------------------------------------------------ small things */
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main::before,
+  .main::after,
+  .content > *,
+  .list-row,
+  .funnel-fill,
+  .empty-icon {
+    animation: none;
+  }
+  .card,
+  .btn,
+  .nav-item,
+  .stat-grid .stat {
+    transition: none;
+  }
+  .btn[data-variant="primary"]::after {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ today */
+
+.today-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.today-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.card + .today-card,
+.today-card + .today-card {
+  margin-top: 0;
+}
+.today-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.today-box {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.6;
+  transition: stroke var(--fast);
+}
+.today-check:hover .today-box {
+  stroke: var(--accent);
+}
+.today-tick {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.today-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.today-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.today-ring span {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.today-ring-track {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 6;
+}
+.today-ring-arc {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px var(--success));
+}
