@@ -7,9 +7,11 @@
 // this screen sends a message or touches LinkedIn: connection notes are text you paste yourself.
 
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 
 import { getJson, postJson, putJson } from "./api";
 import Basics from "./Basics";
+import { FitGauge } from "./FitGauge";
 import { useLoad } from "./useLoad";
 import { Empty, Icons, PageHeader, SkeletonList } from "./ui";
 
@@ -302,8 +304,11 @@ export default function Shortlist({ campaign, onError, onToast }) {
                         .join(" / ")}
                     </span>
                   </div>
-                  <span>
-                    {Math.round(row.score * 100)}% ({row.matched}/{row.requirements})
+                  <span className="shortlist-fit">
+                    <FitGauge score={row.score} size={44} />
+                    <span className="muted">
+                      {row.matched}/{row.requirements}
+                    </span>
                   </span>
                   <button
                     type="button"
@@ -313,18 +318,29 @@ export default function Shortlist({ campaign, onError, onToast }) {
                     {open === row.job_post_id ? "Close" : "Open pack"}
                   </button>
                 </div>
-                {open === row.job_post_id ? (
-                  <Pack
-                    jobPostId={row.job_post_id}
-                    campaign={campaign}
-                    onError={onError}
-                    onToast={onToast}
-                    onChanged={() => {
-                      setOpen(null);
-                      list.reload();
-                    }}
-                  />
-                ) : null}
+                <AnimatePresence initial={false}>
+                  {open === row.job_post_id ? (
+                    <motion.div
+                      key="pack"
+                      className="shortlist-pack"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.25 }}
+                    >
+                      <Pack
+                        jobPostId={row.job_post_id}
+                        campaign={campaign}
+                        onError={onError}
+                        onToast={onToast}
+                        onChanged={() => {
+                          setOpen(null);
+                          list.reload();
+                        }}
+                      />
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
               </li>
             ))}
           </ul>
