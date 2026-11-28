@@ -30,7 +30,7 @@ function CopyNote({ text, onToast }) {
   );
 }
 
-function Pack({ jobPostId, campaign, onError, onToast, onChanged }) {
+export function Pack({ jobPostId, campaign, onError, onToast, onChanged }) {
   const pack = useLoad(`/job-posts/${jobPostId}/pack`, onError);
   const keys = useLoad("/provider-keys", onError);
   const [busy, setBusy] = useState(false);
