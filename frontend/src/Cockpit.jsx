@@ -220,7 +220,7 @@ function Drawer({ card, campaign, onClose, onError, onToast, onChanged }) {
         <>
           <motion.div
             key="scrim"
-            className="drawer-scrim"
+            className="cp-drawer-scrim"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -228,7 +228,7 @@ function Drawer({ card, campaign, onClose, onError, onToast, onChanged }) {
           />
           <motion.aside
             key="panel"
-            className="drawer"
+            className="cp-drawer"
             role="dialog"
             aria-label={card.title}
             initial={{ x: "100%" }}
@@ -236,7 +236,7 @@ function Drawer({ card, campaign, onClose, onError, onToast, onChanged }) {
             exit={{ x: "100%" }}
             transition={{ type: "spring", stiffness: 320, damping: 34 }}
           >
-            <header className="drawer-head">
+            <header className="cp-drawer-head">
               <div>
                 <h2>{card.title}</h2>
                 <span className="muted">{card.company}</span>
@@ -371,34 +371,34 @@ export default function Cockpit({ campaign, onError, onToast }) {
     <div className="cockpit">
       <div className="aurora" aria-hidden="true" />
 
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow">Job hunt</p>
+      <section className="cp-hero">
+        <div className="cp-hero-copy">
+          <p className="cp-eyebrow">Job hunt</p>
           <h1>Your hunt, at a glance</h1>
           <p className="muted">
             Every job is a node: bigger is a better fit, colour is the stage. Drag the map to spin
             it, click a node to open it, and drag cards below to move them along.
           </p>
-          <div className="stat-row">
-            <div className="stat">
+          <div className="cp-stat-row">
+            <div className="cp-stat">
               <b>
                 <Counter value={total} />
               </b>
               <span>in play</span>
             </div>
-            <div className="stat">
+            <div className="cp-stat">
               <b>
                 <Counter value={shortlisted.length} />
               </b>
               <span>to review</span>
             </div>
-            <div className="stat">
+            <div className="cp-stat">
               <b>
                 <Counter value={byColumn("applied").length + byColumn("talking").length} />
               </b>
               <span>out there</span>
             </div>
-            <div className="stat">
+            <div className="cp-stat">
               <b>
                 <Counter value={avgFit} />%
               </b>
@@ -406,7 +406,7 @@ export default function Cockpit({ campaign, onError, onToast }) {
             </div>
           </div>
         </div>
-        <div className="hero-scene">
+        <div className="cp-hero-scene">
           <Suspense fallback={<div className="scene-loading" />}>
             <Galaxy nodes={cards} onSelect={setOpen} reducedMotion={Boolean(reduced)} />
           </Suspense>

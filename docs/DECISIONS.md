@@ -5485,3 +5485,14 @@ sent and no credit is spent.
 **Consequences.** Two dependencies (framer-motion, three); three is split into its own chunk and
 loads only on this screen. A render smoke test (`Cockpit.test.jsx`) exists because the last two
 dashboard crashes were invisible to the build.
+
+## ADR-090 — One depth layer for every screen; Cockpit classes namespaced
+
+**Decision.** `frontend/src/depth.css` decorates the shared building blocks (cards, buttons, nav,
+inputs, list rows, stat tiles, empty states, page titles, the room behind the content) with glass,
+light, lift and entrance motion, so every screen changes at once without touching its layout. It is
+the one stylesheet allowed to restyle classes another file owns; it adds depth, never structure.
+Today was rebuilt with spring exit, a drawn check and a progress ring. All Cockpit classes are now
+`cp-` prefixed: the first Cockpit release defined global `.stat`, `.hero`, `.eyebrow` and `.drawer`,
+which collided with existing screens (the Leads drawer in particular). A server-render smoke test
+(`Screens.test.jsx`) covers the restyled screens. Reduced motion switches all of it off.
