@@ -368,7 +368,7 @@ function Dashboard({ session }) {
       to: campaignId ? `/campaigns/${campaignId}` : "/campaigns/new",
     },
     { id: "signals", label: "Signals", icon: Icons.signal, to: "/signals" },
-    { id: "shortlist", label: "Shortlist", icon: Icons.opportunities, to: "/shortlist" },
+    { id: "shortlist", label: "Shortlist", icon: Icons.briefcase, to: "/shortlist" },
     { id: "people", label: "People to look up", icon: Icons.leads, to: "/people" },
     { id: "sending", label: "Sending", icon: Icons.send, to: "/sending" },
     // The candidate half of the product (F5, F6, F9, F10, F20). Shown to everybody rather than
