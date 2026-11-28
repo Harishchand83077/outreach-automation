@@ -5505,3 +5505,11 @@ right, sliding as J/K moves between them. All of the existing logic is untouched
 bulk actions, validation, the booking-webhook warning, attachments). **Deliberately no swipe or drag
 to approve**: approving leads to a real email in `live` mode, and a stray drag must not be able to
 do that. Approve and Reject stay explicit presses or the A and R keys.
+
+## ADR-092 — Inbox is a split conversation view
+
+**Decision.** The Inbox keeps its list beside the open thread instead of replacing the list (one
+route, one state variable, no new endpoint). Rows get avatars and a spring focus pill, the folder
+tabs become a segmented control with a sliding highlight, and messages render as chat bubbles
+(yours right, theirs left) that rise in. Approval still goes through the Review queue; nothing in
+the Inbox sends or approves.
