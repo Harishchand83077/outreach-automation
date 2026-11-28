@@ -13,6 +13,7 @@ vi.mock("./api", () => ({
   deleteJson: vi.fn(async () => ({})),
 }));
 
+import Inbox from "./Inbox";
 import Opportunities from "./Opportunities";
 import People from "./People";
 import Review from "./Review";
@@ -29,6 +30,9 @@ describe("screens render", () => {
     expect(renderToString(<Shortlist campaign={null} onError={noop} onToast={noop} />)).toContain(
       "Shortlist",
     );
+  });
+  it("Inbox", () => {
+    expect(() => renderToString(<Inbox onError={noop} onToast={noop} />)).not.toThrow();
   });
   it("Review", () => {
     expect(() =>

@@ -9,6 +9,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { AnimatePresence, motion } from "framer-motion";
+
 import { getJson, postJson } from "./api";
 import { navigate } from "./router";
 import { Empty, Icons, PageHeader, SkeletonList } from "./ui";
@@ -47,43 +49,46 @@ function FolderBadge({ folder }) {
   );
 }
 
-function ThreadRow({ thread, onClick }) {
+function ThreadRow({ thread, onClick, active, index }) {
+  const name = thread.lead_name || thread.email;
   return (
-    <button
-      className="thread-row"
-      onClick={onClick}
-      style={{
-        display: "grid",
-        gridTemplateColumns: "1fr auto",
-        alignItems: "start",
-        gap: "0 12px",
-        padding: "12px 16px",
-        border: "none",
-        borderBottom: "1px solid var(--border)",
-        background: "transparent",
-        textAlign: "left",
-        cursor: "pointer",
-        width: "100%",
-      }}
+    <motion.li
+      className="inbox-row-wrap"
+      initial={{ opacity: 0, x: -12 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: Math.min(index, 8) * 0.03, duration: 0.25 }}
     >
-      <div>
-        <div style={{ fontWeight: 600 }}>
-          {thread.lead_name || thread.email}
-        </div>
-        <div style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 2 }}>
-          {thread.company && <span>{thread.company} · </span>}
-          {thread.email}
-        </div>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-        <FolderBadge folder={thread.folder} />
-        {thread.last_activity_at && (
-          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-            {new Date(thread.last_activity_at).toLocaleDateString()}
+      <button
+        type="button"
+        className="inbox-row"
+        data-active={active ? "true" : undefined}
+        onClick={onClick}
+      >
+        {active ? (
+          <motion.span
+            layoutId="inbox-pill"
+            className="inbox-pill"
+            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+          />
+        ) : null}
+        <span className="inbox-avatar" aria-hidden="true">
+          {name.slice(0, 1).toUpperCase()}
+        </span>
+        <span className="inbox-row-text">
+          <strong>{name}</strong>
+          <span>
+            {thread.company ? `${thread.company} · ` : ""}
+            {thread.email}
           </span>
-        )}
-      </div>
-    </button>
+        </span>
+        <span className="inbox-row-side">
+          <FolderBadge folder={thread.folder} />
+          {thread.last_activity_at ? (
+            <span className="muted">{new Date(thread.last_activity_at).toLocaleDateString()}</span>
+          ) : null}
+        </span>
+      </button>
+    </motion.li>
   );
 }
 
@@ -132,7 +137,7 @@ function ThreadDetail({ leadId, onBack, onError, onToast }) {
   if (!thread) return null;
 
   return (
-    <div style={{ padding: 24, maxWidth: 720 }}>
+    <div className="inbox-detail">
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
         <button
           onClick={onBack}
@@ -223,29 +228,16 @@ function ThreadDetail({ leadId, onBack, onError, onToast }) {
           <p style={{ color: "var(--text-muted)" }}>No messages yet.</p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {thread.messages.map((msg) => (
-              <div
+            {thread.messages.map((msg, index) => (
+              <motion.div
                 key={msg.id}
-                style={{
-                  padding: 12,
-                  borderRadius: 6,
-                  background:
-                    msg.direction === "out"
-                      ? "var(--surface-2)"
-                      : "var(--surface)",
-                  border: "1px solid var(--border)",
-                  alignSelf: msg.direction === "out" ? "flex-end" : "flex-start",
-                  maxWidth: "80%",
-                  width: "100%",
-                }}
+                className="bubble"
+                data-direction={msg.direction === "out" ? "out" : "in"}
+                initial={{ opacity: 0, y: 14, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ delay: Math.min(index, 6) * 0.06, type: "spring", stiffness: 340, damping: 28 }}
               >
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "var(--text-muted)",
-                    marginBottom: 6,
-                  }}
-                >
+                <div className="bubble-meta">
                   {msg.direction === "out" ? "You" : msg.from_addr} ·{" "}
                   {msg.sent_at
                     ? new Date(msg.sent_at).toLocaleString()
@@ -253,22 +245,9 @@ function ThreadDetail({ leadId, onBack, onError, onToast }) {
                     ? new Date(msg.received_at).toLocaleString()
                     : ""}
                 </div>
-                {msg.subject && (
-                  <div style={{ fontWeight: 600, marginBottom: 4, fontSize: 13 }}>
-                    {msg.subject}
-                  </div>
-                )}
-                <pre
-                  style={{
-                    fontFamily: "inherit",
-                    whiteSpace: "pre-wrap",
-                    fontSize: 13,
-                    margin: 0,
-                  }}
-                >
-                  {msg.body_text || "(no body)"}
-                </pre>
-              </div>
+                {msg.subject ? <div className="bubble-subject">{msg.subject}</div> : null}
+                <pre className="bubble-body">{msg.body_text || "(no body)"}</pre>
+              </motion.div>
             ))}
           </div>
         )}
@@ -308,19 +287,8 @@ export default function Inbox({ onError, onToast }) {
     load(null, true);
   }, [load]);
 
-  if (selectedId) {
-    return (
-      <ThreadDetail
-        leadId={selectedId}
-        onBack={() => setSelectedId(null)}
-        onError={onError}
-        onToast={onToast}
-      />
-    );
-  }
-
   return (
-    <div>
+    <div className="inbox">
       <PageHeader title="Inbox">
         One list of all inbound threads, across campaigns. Approve or reject drafts
         from the{" "}
@@ -330,61 +298,80 @@ export default function Inbox({ onError, onToast }) {
         .
       </PageHeader>
 
-      {/* Folder rail */}
-      <div
-        style={{
-          display: "flex",
-          gap: 4,
-          flexWrap: "wrap",
-          marginBottom: 16,
-        }}
-        role="tablist"
-      >
+      {/* Folder rail: a segmented control whose highlight slides between folders. */}
+      <div className="segmented" role="tablist">
         {FOLDERS.map((f) => (
           <button
             key={f.id ?? "all"}
+            type="button"
             role="tab"
             aria-selected={folder === f.id}
-            className="btn"
-            data-variant={folder === f.id ? "brand" : undefined}
-            data-size="sm"
+            className="segmented-item"
             onClick={() => setFolder(f.id)}
           >
-            {f.label}
+            {folder === f.id ? (
+              <motion.span
+                layoutId="inbox-folder"
+                className="segmented-pill"
+                transition={{ type: "spring", stiffness: 420, damping: 34 }}
+              />
+            ) : null}
+            <span className="segmented-label">{f.label}</span>
           </button>
         ))}
       </div>
 
-      {/* Thread list */}
+      {/* Thread list beside the open conversation. */}
       {loading && threads.length === 0 ? (
         <SkeletonList count={5} rows={2} />
       ) : threads.length === 0 ? (
         <Empty title="No threads here" note="Replies and conversations appear as they arrive." />
       ) : (
-        <div
-          style={{
-            border: "1px solid var(--border)",
-            borderRadius: 6,
-            overflow: "hidden",
-          }}
-        >
-          {threads.map((t) => (
-            <ThreadRow
-              key={t.lead_id}
-              thread={t}
-              onClick={() => setSelectedId(t.lead_id)}
-            />
-          ))}
-          {nextCursor && (
-            <div style={{ padding: "12px 16px", textAlign: "center" }}>
-              <button
-                className="btn"
-                onClick={() => load(nextCursor, false)}
-              >
-                Load more
-              </button>
-            </div>
-          )}
+        <div className="inbox-split">
+          <ul className="inbox-list">
+            {threads.map((t, index) => (
+              <ThreadRow
+                key={t.lead_id}
+                thread={t}
+                index={index}
+                active={t.lead_id === selectedId}
+                onClick={() => setSelectedId(t.lead_id)}
+              />
+            ))}
+            {nextCursor ? (
+              <li className="inbox-more">
+                <button className="btn" onClick={() => load(nextCursor, false)}>
+                  Load more
+                </button>
+              </li>
+            ) : null}
+          </ul>
+          <div className="inbox-pane">
+            <AnimatePresence mode="wait" initial={false}>
+              {selectedId ? (
+                <motion.div
+                  key={selectedId}
+                  initial={{ opacity: 0, x: 24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -24 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  <ThreadDetail
+                    leadId={selectedId}
+                    onBack={() => setSelectedId(null)}
+                    onError={onError}
+                    onToast={onToast}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div key="none" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                  <Empty title="Pick a conversation">
+                    Replies and their drafts open here, beside the list.
+                  </Empty>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       )}
     </div>
