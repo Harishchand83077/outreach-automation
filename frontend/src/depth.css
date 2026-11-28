@@ -768,3 +768,114 @@ table tbody tr:hover {
 .shortlist-pack {
   overflow: hidden;
 }
+
+/* ------------------------------------------------------------------ autopilot panel, forms (ADR-095) */
+
+.ap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+.ap-block {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+.ap-block h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+}
+.ap-wide {
+  grid-column: 1 / -1;
+}
+.ap-slider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.ap-slider input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+  padding: 0;
+}
+.ap-campaign {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.ap-campaign select {
+  width: auto;
+  min-width: 220px;
+}
+
+.switch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.switch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: 44px;
+  height: 26px;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+  cursor: pointer;
+  transition: background-color var(--normal) var(--ease), box-shadow var(--normal);
+}
+.switch[data-on="true"] {
+  justify-content: flex-end;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #a06bff));
+  border-color: transparent;
+  box-shadow: 0 0 16px -4px var(--accent);
+}
+.switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.switch-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.switch-text .muted {
+  font-size: var(--text-sm);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: var(--space-4) 0;
+}
+.form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.form-grid input {
+  font-weight: 400;
+}
+
+@media (max-width: 760px) {
+  .ap-grid {
+    grid-template-columns: 1fr;
+  }
+}

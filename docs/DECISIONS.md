@@ -5529,3 +5529,12 @@ wrong: `GET /campaigns/{id}/activity` returns real daily sends and replies (the 
 it). The Emails sent and Replied tiles draw a sparkline from that series, draw nothing when every
 count is zero, and never interpolate. Meetings booked and Bounced have no daily series, so they have
 none. Also replaces the deprecated `THREE.Clock` in the Cockpit galaxy.
+
+## ADR-095 — The Shortlist settings were laid out badly; rebuilt as an autopilot panel
+
+**Decision.** Seen live: the threshold and automation controls were cramped, with wrapping labels
+and stacked checkboxes, and the Application basics form was a single column because the
+`form-grid` class it used had no CSS. The panel is now a two-column grid with a slider (a live gauge
+beside it, saved on release so dragging sends no request per tick), animated `role="switch"`
+toggles, the campaign picker beside the automatic-lookup switch (which stays disabled until a
+campaign is chosen), and a responsive `.form-grid`. Behaviour and endpoints are unchanged.
