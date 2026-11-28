@@ -6,7 +6,7 @@
 // recruiter's email", which is a provider credit and only ever runs when you press it. Nothing on
 // this screen sends a message or touches LinkedIn: connection notes are text you paste yourself.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
 import { getJson, postJson, putJson } from "./api";
@@ -29,6 +29,35 @@ function CopyNote({ text, onToast }) {
     >
       Copy note
     </button>
+  );
+}
+
+/** An on/off switch whose thumb springs across. A real button with role=switch, so it works by
+ * keyboard and is read out as what it is. */
+function Switch({ checked, onChange, label, hint, disabled }) {
+  return (
+    <div className="switch-row">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        disabled={disabled}
+        className="switch"
+        data-on={checked ? "true" : undefined}
+        onClick={() => onChange(!checked)}
+      >
+        <motion.span
+          className="switch-thumb"
+          layout
+          transition={{ type: "spring", stiffness: 500, damping: 32 }}
+        />
+      </button>
+      <span className="switch-text">
+        <strong>{label}</strong>
+        {hint ? <span className="muted">{hint}</span> : null}
+      </span>
+    </div>
   );
 }
 
@@ -184,21 +213,21 @@ export default function Shortlist({ campaign, onError, onToast }) {
   const settings = useLoad("/autopilot/settings", onError);
   const campaigns = useLoad("/campaigns", onError);
   const [open, setOpen] = useState(null);
-  const [threshold, setThreshold] = useState("");
+  // The slider moves freely and saves when it is let go, so dragging never sends a request per
+  // tick. It follows the saved value whenever that arrives or changes.
+  const [slider, setSlider] = useState(60);
+  useEffect(() => {
+    if (settings.data) setSlider(Math.round(settings.data.fit_threshold * 100));
+  }, [settings.data]);
 
-  const saveThreshold = () => {
-    const value = Number(threshold) / 100;
-    putJson("/autopilot/settings", { json: { fit_threshold: value } })
+  const update = (json, done) =>
+    putJson("/autopilot/settings", { json })
       .then(() => {
-        onToast?.("Threshold saved.");
-        setThreshold("");
+        if (done) onToast?.(done);
         settings.reload();
         list.reload();
       })
       .catch(onError);
-  };
-
-  const current = settings.data ? Math.round(settings.data.fit_threshold * 100) : null;
 
   return (
     <>
@@ -207,75 +236,66 @@ export default function Shortlist({ campaign, onError, onToast }) {
         you confirmed. <strong>Nothing here contacts anybody</strong>: notes are text you paste.
       </PageHeader>
 
-      <section className="card">
-        <h2>Threshold</h2>
-        <div className="row">
-          <span>{current === null ? "..." : `${current}% of a posting's requirements matched`}</span>
-          <input
-            type="number"
-            min="0"
-            max="100"
-            aria-label="New threshold in percent"
-            placeholder="e.g. 60"
-            value={threshold}
-            onChange={(event) => setThreshold(event.target.value)}
-          />
-          <button type="button" disabled={threshold === ""} onClick={saveThreshold}>
-            Save
-          </button>
-          <label>
-            <input
-              type="checkbox"
+      <section className="card autopilot">
+        <h2>Autopilot</h2>
+        <div className="ap-grid">
+          <div className="ap-block">
+            <h3>Fit threshold</h3>
+            <div className="ap-slider">
+              <FitGauge score={slider / 100} size={64} />
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={slider}
+                aria-label="Fit threshold in percent"
+                onChange={(event) => setSlider(Number(event.target.value))}
+                onPointerUp={() => update({ fit_threshold: slider / 100 }, "Threshold saved.")}
+                onKeyUp={() => update({ fit_threshold: slider / 100 }, "Threshold saved.")}
+              />
+            </div>
+            <p className="muted">
+              A posting is shortlisted when at least {slider}% of its requirements match facts you
+              confirmed.
+            </p>
+          </div>
+
+          <div className="ap-block">
+            <Switch
               checked={settings.data?.auto_score ?? true}
-              onChange={(event) =>
-                putJson("/autopilot/settings", { json: { auto_score: event.target.checked } })
-                  .then(settings.reload)
-                  .catch(onError)
-              }
-            />{" "}
-            Score new postings automatically
-          </label>
-        </div>
-        <h3>Find the recruiter by itself</h3>
-        <p className="muted">
-          When a posting clears the threshold, look up its recruiter with your own provider key and
-          import a <strong>verified</strong> address into the campaign below. That{" "}
-          <strong>spends your credits without a press</strong>, at most{" "}
-          {settings.data?.auto_lookups_per_day ?? 5} a day. Drafts still wait in the review queue;
-          nothing is sent.
-        </p>
-        <div className="row">
-          <select
-            aria-label="Campaign for recruiters found automatically"
-            value={settings.data?.auto_campaign_id || ""}
-            onChange={(event) =>
-              putJson("/autopilot/settings", {
-                json: { auto_campaign_id: event.target.value },
-              })
-                .then(settings.reload)
-                .catch(onError)
-            }
-          >
-            <option value="">Choose a campaign</option>
-            {(campaigns.data?.campaigns || []).map((one) => (
-              <option key={one.id} value={one.id}>
-                {one.name}
-              </option>
-            ))}
-          </select>
-          <label>
-            <input
-              type="checkbox"
+              onChange={(value) => update({ auto_score: value })}
+              label="Score new postings automatically"
+              hint="Uses the free model chain, up to 40 a day. Spends no credits."
+            />
+          </div>
+
+          <div className="ap-block ap-wide">
+            <Switch
               checked={settings.data?.auto_lookup ?? false}
               disabled={!settings.data?.auto_campaign_id}
-              onChange={(event) =>
-                putJson("/autopilot/settings", { json: { auto_lookup: event.target.checked } })
-                  .then(settings.reload)
-                  .catch(onError)
-              }
-            />{" "}
-            Look up recruiters automatically
-          </label>
+              onChange={(value) => update({ auto_lookup: value })}
+              label="Find the recruiter by itself"
+              hint={`Looks up a recruiter with your own provider key when a posting clears the bar and imports a verified address. This spends your credits without a press, at most ${
+                settings.data?.auto_lookups_per_day ?? 5
+              } a day. Drafts still wait in the review queue; nothing is sent.`}
+            />
+            <label className="ap-campaign">
+              <span className="muted">Import them into</span>
+              <select
+                aria-label="Campaign for recruiters found automatically"
+                value={settings.data?.auto_campaign_id || ""}
+                onChange={(event) => update({ auto_campaign_id: event.target.value })}
+              >
+                <option value="">Choose a campaign</option>
+                {(campaigns.data?.campaigns || []).map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
       </section>
 
