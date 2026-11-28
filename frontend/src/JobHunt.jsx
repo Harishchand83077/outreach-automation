@@ -20,6 +20,7 @@
 //   * **An applied application cannot go back.** The API refuses it; the UI does not offer it.
 
 import { useCallback, useEffect, useState } from "react";
+import { motion } from "framer-motion";
 
 import {
   deleteJson,
@@ -1319,18 +1320,24 @@ export default function JobHunt({ campaign, onError, onToast, mayAdminister }) {
         <strong>Nothing on this screen contacts anybody.</strong>
       </PageHeader>
 
-      <div className="tabs" role="tablist">
+      <div className="segmented" role="tablist">
         {TABS.map((item) => (
           <button
             key={item.id}
             type="button"
             role="tab"
             aria-selected={tab === item.id}
-            className="tab"
-            data-active={tab === item.id ? "true" : undefined}
+            className="segmented-item"
             onClick={() => setTab(item.id)}
           >
-            {item.label}
+            {tab === item.id ? (
+              <motion.span
+                layoutId="jobhunt-tab"
+                className="segmented-pill"
+                transition={{ type: "spring", stiffness: 420, damping: 34 }}
+              />
+            ) : null}
+            <span className="segmented-label">{item.label}</span>
           </button>
         ))}
       </div>

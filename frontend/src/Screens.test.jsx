@@ -14,6 +14,7 @@ vi.mock("./api", () => ({
 }));
 
 import Inbox from "./Inbox";
+import JobHunt from "./JobHunt";
 import Leads from "./Leads";
 import Opportunities from "./Opportunities";
 import People from "./People";
@@ -31,6 +32,11 @@ describe("screens render", () => {
     expect(renderToString(<Shortlist campaign={null} onError={noop} onToast={noop} />)).toContain(
       "Shortlist",
     );
+  });
+  it("JobHunt", () => {
+    expect(() =>
+      renderToString(<JobHunt campaign={null} mayAdminister onError={noop} onToast={noop} />),
+    ).not.toThrow();
   });
   it("Leads", () => {
     expect(() =>
