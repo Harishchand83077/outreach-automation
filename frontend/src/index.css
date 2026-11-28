@@ -53,6 +53,8 @@
   --content-max: 1180px;
 
   /* ---- motion ---- */
+  /* The pipeline stage colour. Lanes and cards override it inline from their column (cockpit.css). */
+  --stage: #4f8cff;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --fast: 110ms;
