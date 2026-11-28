@@ -5470,3 +5470,18 @@ Claude in Chrome may send LinkedIn connection requests and messages.
    account.
 
 **Consequences.** Migration includes `auto_lookup`, `auto_campaign_id`. API and worker redeploy.
+
+## ADR-089 — The Cockpit: a 3D job map, a draggable pipeline, and a data-fetching rule
+
+**Decision.** `docs/JOB_HUNT_PRODUCT_PLAN.md` records what is fetched live, what is snapshotted at
+save time and what is fetched offline, the competitor findings, and the UI direction. The first
+slice is a **Cockpit** screen (`/cockpit`): a three.js job galaxy (lazy-loaded, 2D-safe, honours
+reduced motion), a five-lane pipeline you drag cards through (framer-motion springs, optimistic,
+reverts with the server's reason), tilt cards with a fit gauge, and a slide-over that reuses the
+free read-only pack. `GET /opportunities` now carries `fit_score` so no request per card is
+needed. Dragging only changes a card's status through the existing transition route; nothing is
+sent and no credit is spent.
+
+**Consequences.** Two dependencies (framer-motion, three); three is split into its own chunk and
+loads only on this screen. A render smoke test (`Cockpit.test.jsx`) exists because the last two
+dashboard crashes were invisible to the build.

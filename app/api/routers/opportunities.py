@@ -14,7 +14,7 @@ from fastapi import APIRouter, Body, HTTPException, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUserDep, SessionDep
-from app.db.models import Note, Opportunity, OpportunityEvent, Task
+from app.db.models import FitScoreRow, Note, Opportunity, OpportunityEvent, Task
 from app.db.opportunity import (
     MissingClosedReason,
     OpportunityNotFound,
@@ -116,7 +116,27 @@ async def list_opportunities(
         q = q.where(Opportunity.status == status_filter)
     q = q.order_by(Opportunity.updated_at.desc())
     rows = list((await session.execute(q)).scalars())
-    return {"opportunities": [_opp(row) for row in rows]}
+    # The fit score rides along so the cockpit can draw a gauge without a request per card. One
+    # query for the lot; a posting with no stored score simply has none.
+    post_ids = [row.job_post_id for row in rows if row.job_post_id]
+    scores: dict[uuid.UUID, float] = {}
+    if post_ids:
+        scores = {
+            job_post_id: score
+            for job_post_id, score in (
+                await session.execute(
+                    select(FitScoreRow.job_post_id, FitScoreRow.score).where(
+                        FitScoreRow.org_id == user.org_id, FitScoreRow.job_post_id.in_(post_ids)
+                    )
+                )
+            ).all()
+        }
+    return {
+        "opportunities": [
+            {**_opp(row), "fit_score": scores.get(row.job_post_id) if row.job_post_id else None}
+            for row in rows
+        ]
+    }
 
 
 @router.post("/opportunities", status_code=status.HTTP_201_CREATED)

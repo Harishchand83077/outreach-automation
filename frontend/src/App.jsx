@@ -61,6 +61,7 @@ import Sending from "./Sending";
 import Settings from "./Settings";
 import Setup from "./Setup";
 import People from "./People";
+import Cockpit from "./Cockpit";
 import Shortlist from "./Shortlist";
 import Signals from "./Signals";
 import "./app.css";
@@ -171,6 +172,7 @@ const ROUTES = [
   { path: "/campaigns/:campaignId", id: "campaign", scoped: true },
   { path: "/signals", id: "signals" },
   { path: "/people", id: "people" },
+  { path: "/cockpit", id: "cockpit" },
   { path: "/shortlist", id: "shortlist" },
   { path: "/sending", id: "sending", scoped: true },
   { path: "/job-hunt", id: "jobhunt" },
@@ -395,6 +397,7 @@ function Dashboard({ session }) {
       to: campaignId ? `/campaigns/${campaignId}` : "/campaigns/new",
     },
     { id: "signals", label: "Signals", icon: Icons.signal, to: "/signals" },
+    { id: "cockpit", label: "Cockpit", icon: Icons.sparkle, to: "/cockpit" },
     { id: "shortlist", label: "Shortlist", icon: Icons.briefcase, to: "/shortlist" },
     { id: "people", label: "People to look up", icon: Icons.leads, to: "/people" },
     { id: "sending", label: "Sending", icon: Icons.send, to: "/sending" },
@@ -733,6 +736,8 @@ function Dashboard({ session }) {
                 <Campaigns onError={handle} onToast={toast} />
               ) : view === "people" ? (
                 <People onError={handle} onToast={toast} />
+              ) : view === "cockpit" ? (
+                <Cockpit campaign={campaign} onError={handle} onToast={toast} />
               ) : view === "shortlist" ? (
                 <Shortlist campaign={campaign} onError={handle} onToast={toast} />
               ) : view === "signals" ? (
