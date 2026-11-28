@@ -129,6 +129,33 @@ function ConsentPage() {
    a change to how every one of them gets its data, and this slice is about the frame. Stated
    here rather than left as a silence, because the nesting is the obvious next step. */
 
+// Where a search hit opens. Replies live in the Inbox, postings under Job hunt.
+const hitDestination = (hit) =>
+  hit.kind === "reply"
+    ? "/inbox"
+    : hit.kind === "job_post"
+      ? "/job-hunt"
+      : hit.kind === "person"
+        ? "/people"
+        : hit.lead_id
+          ? `/leads/${hit.lead_id}`
+          : "/leads";
+
+// **Module level, not a hook.** This was a `useCallback` declared after the `if (!me) return`
+// early exits, so the first render (no `me` yet) ran fewer hooks than the next one and React threw
+// error #310 -- the whole dashboard went blank. It uses only imports, so it needs no hook, and a
+// module function is a stable identity for the palette's effect for free.
+const searchWorkspace = async (needle) => {
+  const body = await getJson("/search?q=" + encodeURIComponent(needle));
+  return body.hits.map((hit) => ({
+    id: `hit:${hit.kind}:${hit.id}`,
+    group: "In your workspace",
+    label: hit.title,
+    hint: hit.kind.replace("_", " "),
+    run: () => navigate(hitDestination(hit)),
+  }));
+};
+
 const ROUTES = [
   { path: "/", id: "overview" },
   { path: "/inbox", id: "inbox" },
@@ -422,31 +449,6 @@ function Dashboard({ session }) {
 
   // Every screen and every campaign, two keystrokes away. Built from the same `nav` list the
   // sidebar draws, so a screen added later appears here without anybody remembering to add it.
-  // Where a search hit opens. Replies live in the Inbox, postings under Job hunt.
-  const hitDestination = (hit) =>
-    hit.kind === "reply"
-      ? "/inbox"
-      : hit.kind === "job_post"
-        ? "/job-hunt"
-        : hit.kind === "person"
-          ? "/people"
-          : hit.lead_id
-            ? `/leads/${hit.lead_id}`
-            : "/leads";
-  const searchWorkspace = useCallback(
-    async (needle) => {
-      const body = await getJson("/search?q=" + encodeURIComponent(needle));
-      return body.hits.map((hit) => ({
-        id: `hit:${hit.kind}:${hit.id}`,
-        group: "In your workspace",
-        label: hit.title,
-        hint: hit.kind.replace("_", " "),
-        run: () => navigate(hitDestination(hit)),
-      }));
-    },
-    [navigate],
-  );
-
   const commands = [
     ...nav
       .filter((item) => item.to)
