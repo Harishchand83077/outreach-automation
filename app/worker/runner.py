@@ -45,6 +45,8 @@ CONCURRENCY: dict[str, int] = {
     JobKind.CLASSIFY_REPLY: 2,
     JobKind.DRAFT_REPLY: 2,
     JobKind.TAILOR_RESUME: 1,
+    JobKind.SCORE_FIT: 1,
+    JobKind.PURSUE_POSTING: 1,
     # One at a time, deliberately. The cap here is memory on a 2 GB host, not quota: two
     # renderings of a long resume at once is the only concurrency in this table that could
     # matter to Postgres sitting next to it.

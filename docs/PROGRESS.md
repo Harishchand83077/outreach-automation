@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S23 - job-hunt autopilot - 2026-11-28.** ADR-087. Postings with text score themselves (`SCORE_FIT`, free chain, 40/day), a threshold (default 60%) makes the Shortlist screen, and `GET /job-posts/{id}/pack` plus MCP `get_application_pack` gather recruiters, referrals and paste-ready connection notes. Application basics (`/profile/basics`) seed the answer bank and MCP `get_application_answers` lets the owner's Claude in Chrome fill a form and stop before submit. Lookups still spend a credit only on a press; the extension stays suggest-only; nothing drives LinkedIn. Migration `a15d3c7e9b20`. **Redeploy needed.**
+
 **S21 — lead notes, review campaign filter, keyboard overlay — merged 2026-11-22.** ADR-078/079.
 `app.lead_notes` table with `POST/GET /leads/{id}/notes`; notes are immutable, body 1–2000 chars,
 cascade-deleted with the lead. Review queue: campaign picker (`<select>`) when workspace has >1

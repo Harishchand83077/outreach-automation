@@ -37,6 +37,8 @@ const ui = {
   connect: el<HTMLButtonElement>("connect"),
   forget: el<HTMLButtonElement>("forget"),
   suggest: el<HTMLButtonElement>("suggest"),
+  fillAll: el<HTMLButtonElement>("fill-all"),
+  fillReport: el("fill-report"),
   saveJob: el<HTMLButtonElement>("save-job"),
   savePerson: el<HTMLButtonElement>("save-person"),
   personPreview: el("person-preview"),
@@ -86,7 +88,7 @@ function recentRow(job: RecentJob): HTMLLIElement {
   const saved = job.saved_at ? job.saved_at.slice(0, 10) : "";
   meta.textContent = job.fit
     ? `Saved ${saved}. Fit ${Math.round(job.fit.score * 100)}%: ${job.fit.matched} of ${job.fit.requirements} requirements matched your confirmed facts.`
-    : `Saved ${saved}. Not scored yet; score it in the dashboard.`;
+    : `Saved ${saved}. Not scored yet. It is scored by itself once it has text; check the Shortlist.`;
   item.append(meta);
   return item;
 }
@@ -190,6 +192,39 @@ async function injectInto<T>(file: string): Promise<T> {
 }
 
 const readActivePage = (): Promise<Collected> => injectInto<Collected>("collect.js");
+
+interface FillReport {
+  filled: string[];
+  skipped: Array<{ key: string; reason: string }>;
+}
+
+/**
+ * Write answers into the page the person is looking at, on their press.
+ *
+ * Two calls into the same isolated world: the first leaves the plan, the second runs
+ * `collect.js`, which finds the plan and fills instead of reading. The plan is the text in the
+ * panel's boxes, so what is written is what the person saw and may have edited.
+ */
+async function fillOnPage(items: Array<{ key: string; answer: string }>): Promise<FillReport> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) throw new Error("No page is open in this window.");
+  await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: (plan: unknown) => {
+      (globalThis as unknown as { __outreachFill?: unknown }).__outreachFill = plan;
+    },
+    args: [items],
+  });
+  return injectInto<FillReport>("collect.js");
+}
+
+function showFillReport(report: FillReport): void {
+  const skipped = report.skipped.map((one) => `${one.key} (${one.reason})`).join("; ");
+  ui.fillReport.textContent =
+    `Filled ${report.filled.length} field(s). Review them, then press the page's own Submit.` +
+    (skipped ? ` Left for you: ${skipped}.` : "");
+  ui.fillReport.hidden = false;
+}
 
 let pendingJob: JobInfo | null = null;
 /** What the person last pressed, so granting site access can carry on where they were. */
@@ -321,6 +356,9 @@ async function confirmJob(withText: boolean): Promise<void> {
 ui.jobConfirm.addEventListener("click", () => void confirmJob(false));
 ui.jobConfirmText.addEventListener("click", () => void confirmJob(true));
 
+/** The panel's boxes, in order, so Fill can send what the person is looking at. */
+const boxes: Array<{ key: string; box: HTMLTextAreaElement; needsUser: boolean }> = [];
+
 function row(suggestion: Suggestion): HTMLLIElement {
   const item = document.createElement("li");
   if (suggestion.state === "needs_user") item.classList.add("needs-user");
@@ -339,6 +377,7 @@ function row(suggestion: Suggestion): HTMLLIElement {
       : "";
   box.setAttribute("aria-label", suggestion.field_key);
   item.append(box);
+  boxes.push({ key: suggestion.field_key, box, needsUser: suggestion.state === "needs_user" });
 
   const actions = document.createElement("div");
   actions.className = "row";
@@ -426,7 +465,10 @@ async function runSuggest(): Promise<void> {
       page.url,
       page.fields.map((field) => field.key),
     );
+    boxes.length = 0;
     ui.list.replaceChildren(...response.suggestions.map(row));
+    ui.fillAll.hidden = !boxes.some((one) => one.box.value.trim());
+    ui.fillReport.hidden = true;
   } catch (error) {
     fail(error instanceof Error ? error.message : "Something went wrong reading this page.");
   } finally {
@@ -435,6 +477,21 @@ async function runSuggest(): Promise<void> {
 }
 
 ui.suggest.addEventListener("click", () => void runSuggest());
+
+ui.fillAll.addEventListener("click", async () => {
+  clearError();
+  ui.fillAll.disabled = true;
+  try {
+    const items = boxes
+      .map((one) => ({ key: one.key, answer: one.box.value.trim() }))
+      .filter((one) => one.answer);
+    showFillReport(await fillOnPage(items));
+  } catch (error) {
+    fail(error instanceof Error ? error.message : "Could not fill this page.");
+  } finally {
+    ui.fillAll.disabled = false;
+  }
+});
 
 void (async () => {
   const stored = await config.load();

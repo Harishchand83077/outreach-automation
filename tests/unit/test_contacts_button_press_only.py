@@ -85,7 +85,21 @@ class TestNothingInTheBackgroundCanSpendACredit:
             if "lookup.run(" in path.read_text(encoding="utf-8") and path.name not in ("lookup.py",)
         ]
 
-        assert callers == ["app/api/routers/contacts.py"]
+        # ADR-087: the owner switched on one background caller, `autopilot/pursue.py`, and capped
+        # it. It is named here so a *third* caller still fails; the next test holds the bounds.
+        assert callers == ["app/api/routers/contacts.py", "app/services/autopilot/pursue.py"]
+
+    def test_the_one_background_caller_is_off_by_default_and_capped(self) -> None:
+        source = (APP / "services" / "autopilot" / "pursue.py").read_text(encoding="utf-8")
+
+        assert "auto_lookup" in source and "AUTO_LOOKUPS_PER_DAY" in source
+        # Only an address the provider marked verified is ever imported.
+        assert '"verified"' in source
+        settings = (APP / "services" / "autopilot" / "settings.py").read_text(encoding="utf-8")
+        assert "auto_lookup: bool = False" in settings
+        assert 'default=False, server_default="false"' in (APP / "db" / "models.py").read_text(
+            encoding="utf-8"
+        )
 
 
 class TestThereIsNoSharedKey:

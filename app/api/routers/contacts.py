@@ -20,20 +20,15 @@ from sqlalchemy import select
 from app.api.deps import CurrentUser, CurrentUserDep, SessionDep, SettingsDep, require_role
 from app.db.models import (
     CONTACT_PROVIDERS,
-    Campaign,
     ContactCandidate,
     ProviderCredential,
     SavedPerson,
 )
 from app.db.queue import QueueFull
 from app.domain import connections
-from app.services.contacts import keys, lookup
+from app.services.contacts import importing, keys, lookup
 from app.services.contacts.waterfall import ordered_providers
-from app.services.importer import first_job
-from app.services.importer import service as importer
 from app.services.importer.sheet import SheetError
-from app.services.jobposts import boards
-from app.services.research import company_cache
 
 router = APIRouter(tags=["contacts"])
 
@@ -318,15 +313,9 @@ async def import_a_candidate(
     session: SessionDep,
     campaign_id: Annotated[uuid.UUID, Body(embed=True)],
 ) -> dict[str, Any]:
-    """Turn a proposal into a lead.
+    """Turn a proposal into a lead, through the ordinary importer (see `importing`).
 
-    **Through the ordinary importer, as a one-row sheet.** That looks indirect and it is the
-    whole point: `importer.commit` is where the suppression check, the MX check, the
-    already-in-this-campaign check, the free-mail warning and the batch id live. A second
-    lead-creation path would be a second place every one of those could be forgotten -- and the
-    one that would get forgotten is the suppression check, which is the one that must not be.
-
-    So a contact a provider proposed is subject to exactly the rules a contact from a spreadsheet
+    A contact a provider proposed is subject to exactly the rules a contact from a spreadsheet
     is, including that an address somebody opted out of is refused.
     """
     row = await session.scalar(
@@ -336,69 +325,13 @@ async def import_a_candidate(
     )
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
-    if row.state == "imported":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="That contact is already a lead in this workspace.",
-        )
-    if not row.email:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=(
-                "That proposal has no email address. Apollo's search returns names and titles "
-                "and keeps addresses behind an enrichment credit, so there is nothing to import "
-                "yet."
-            ),
-        )
-
-    campaign = await session.scalar(
-        select(Campaign).where(Campaign.id == campaign_id, Campaign.org_id == user.org_id)
-    )
-    if campaign is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such campaign.")
-
-    # **A job board's host is not a company, and this is where that mattered most.** The
-    # candidate's domain came from the posting it was found through, which for a feed posting is
-    # `job-boards.greenhouse.io` -- so the lead was created with that as its `company_url`, the
-    # research pipeline fetched and synthesised it, and the drafter cited it. Worse,
-    # `cache_key()` reduces it to `greenhouse.io`, so every feed-sourced lead in a workspace
-    # shared one `domain_research` row and the second was served the first's findings: ADR-011's
-    # defect through a different door (ADR-047).
-    if boards.is_board_url(f"https://{row.company_domain}"):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=(
-                f"This contact is recorded against {row.company_domain}, which is a job board "
-                "rather than a company. Importing it would research the board and draft an "
-                "email about it. Look the contact up again with the company's own domain."
-            ),
-        )
-
-    # **The importer requires a company name and a provider does not give us one.** The shared
-    # public-company cache (F19) usually has it, because this is a company somebody has already
-    # looked at -- and when it does not, the fallback is the **domain itself**. A domain is a
-    # true fact about the company; a trading name guessed from it ("acme.test" -> "Acme") is one
-    # we would have made up, and hard rule 6 is about exactly that, even for a field this minor.
-    cached = await company_cache.get(session, domain=row.company_domain)
-    company_name = (cached.profile.name if cached else None) or row.company_domain
-
-    sheet = importer.one_row_csv(
-        email=row.email,
-        full_name=row.full_name,
-        company_name=company_name,
-        company_url=f"https://{row.company_domain}",
-        job_title=row.title,
-        linkedin_url=row.profile_url,
-    )
     try:
-        leads, preview = await importer.commit(
-            session,
-            user.ctx,
-            data=sheet,
-            filename="contact.csv",
-            campaign_id=campaign_id,
+        lead_id = await importing.import_candidate(
+            session, user.ctx, row=row, campaign_id=campaign_id
         )
-        await first_job.queue_for(session, org_id=user.org_id, campaign=campaign, leads=leads)
+    except importing.ImportRefused as exc:
+        await session.rollback()
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except SheetError as exc:
         await session.rollback()
         raise HTTPException(
@@ -407,23 +340,8 @@ async def import_a_candidate(
     except QueueFull as exc:
         await session.rollback()
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
-
-    if not leads:
-        # The importer refused the row: suppressed, already in the campaign, or an unusable
-        # address. Its own verdict is returned rather than a sentence of ours, because it knows
-        # which of those it was and we would be guessing.
-        await session.rollback()
-        reasons = [reason for verdict in preview.rows for reason in verdict.reasons]
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="; ".join(str(reason) for reason in reasons[:3])
-            or "That contact cannot be imported into this campaign.",
-        )
-
-    row.state = "imported"
-    row.lead_id = leads[0].id
     await session.commit()
-    return {"lead_id": str(leads[0].id), "campaign_id": str(campaign_id)}
+    return {"lead_id": str(lead_id), "campaign_id": str(campaign_id)}
 
 
 # ---------------------------------------------------------------------------

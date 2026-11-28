@@ -5417,3 +5417,56 @@ agent, or fuzzy answer-bank matching.
 
 **Consequences.** No migration, no deploy-config change, no new dependency. Needs an API redeploy
 for the route and the MCP tool. A GIN index is a later migration if measurement asks for it.
+
+## ADR-087 — Job-hunt autopilot: score what arrives, shortlist what clears the bar, one pack per job
+
+**Context.** Saving a job (extension) or watching a board produced a posting and nothing else:
+fit had to be pressed per posting, recruiters and referrals lived on separate screens, and form
+questions came back "needs you" because the answer bank started empty.
+
+**Decision.**
+1. **Auto-score** (`JobKind.SCORE_FIT`): a posting that arrives with text (feed poll, extension
+   save with text, paste) is queued for the existing `fit_store.compute`. Free model chain only,
+   40 per rolling day, switchable. This reverses ADR-055's "only on a press" for scoring alone;
+   scoring spends no provider credit and cannot reach a recipient.
+2. **Shortlist**: open postings with `score >= threshold` (default 0.6, per workspace,
+   `autopilot_settings`) and no opportunity yet. `GET /shortlist`, dashboard screen Shortlist.
+3. **Pack** (`GET /job-posts/{id}/pack`, MCP `get_application_pack`): fit, recruiters already
+   looked up or saved for that company, people from the user's own connections upload, a rules-built
+   connection note (<= 200 chars) for each, next steps. Read-only; no network, no credit.
+4. **Application basics**: thirteen typed-once answers stored approved under the patterns forms
+   use (`/profile/basics`), plus MCP `get_application_answers` (approved or NEEDS_USER, never a
+   guess) for the owner's own Claude in Chrome to fill a form, stopping before submit.
+
+**Kept.** A contact lookup still spends a provider credit **only on a press** (ADR-041; the guard
+test stands). The extension stays suggest-only (ADR-039/040); filling is the owner's supervised
+Claude in Chrome. Nothing sends a connection request or message, and nothing drives LinkedIn
+(hard rule 4, ADR-084): the app gives the profile link and the note, the owner sends it.
+
+**Consequences.** One additive migration (`autopilot_settings`), one worker kind, API redeploy.
+
+## ADR-088 — Owner-authorised amendments to ADR-039, ADR-041 and ADR-084
+
+**Context.** On 2026-11-28 the owner instructed, in chat, that the extension fill answers, that a
+provider credit may be spent without a press once a posting clears the fit threshold, and that
+Claude in Chrome may send LinkedIn connection requests and messages.
+
+**Decision.**
+1. **Extension fills, on a press** (amends ADR-039). `fillform.ts` writes only the answers the
+   panel shows, into empty plain-text controls and exact-match selects, then fires `input` and
+   `change`. Never password, file, checkbox, radio, date or a sensitive question; never over
+   existing text; never click or submit. `tests/safety.test.ts` now exempts that one file from the
+   value-write and dispatchEvent rules and asserts the rest.
+2. **Automatic lookup, bounded** (amends ADR-041). `JobKind.PURSUE_POSTING` runs after a score
+   clears the threshold, only if `autopilot_settings.auto_lookup` is on and a campaign is chosen
+   (off by default), at most 5 automatic lookups a rolling day, own domain known, **verified
+   addresses only**, through the ordinary importer (`contacts/importing.py`, shared with the button)
+   so suppression applies, drafts to the review queue, nothing sent. The structural test now names
+   `autopilot/pursue.py` as the one allowed background caller and asserts those bounds.
+3. **LinkedIn by Claude in Chrome** (amends ADR-084 and hard rule 4). Only the owner's supervised
+   browser agent, only on their in-session instruction, batch confirmed first, at most 10 a
+   session, stop on any warning. The app and worker still never fetch or drive LinkedIn.
+   **Risk accepted by the owner:** it violates LinkedIn's automation terms and may restrict the
+   account.
+
+**Consequences.** Migration includes `auto_lookup`, `auto_campaign_id`. API and worker redeploy.

@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUserDep, SessionDep
 from app.db.models import Document
-from app.services.candidate import profile
+from app.services.candidate import profile, starter
 from app.services.candidate.resume_parse import (
     extract_text,
     sha256_hex,
@@ -109,6 +109,30 @@ async def delete_fact(
 async def list_answers(user: CurrentUserDep, session: SessionDep) -> dict[str, Any]:
     rows = await profile.list_answers(session, user.ctx)
     return {"answers": [_answer(row) for row in rows]}
+
+
+@router.get("/profile/basics")
+async def read_basics(user: CurrentUserDep, session: SessionDep) -> dict[str, Any]:
+    """The answers nearly every form asks for, with what is stored for each (ADR-087)."""
+    values = await starter.current(session, user.ctx)
+    return {
+        "fields": [
+            {"key": one.key, "label": one.label, "hint": one.hint, "value": values[one.key]}
+            for one in starter.BASICS
+        ]
+    }
+
+
+@router.put("/profile/basics")
+async def write_basics(
+    user: CurrentUserDep,
+    session: SessionDep,
+    values: Annotated[dict[str, str], Body(embed=True)],
+) -> dict[str, Any]:
+    """Store what the person typed, approved: they wrote it, so they have agreed to it."""
+    written = await starter.save(session, user.ctx, values)
+    await session.commit()
+    return {"written": written}
 
 
 @router.post("/profile/answers", status_code=status.HTTP_201_CREATED)

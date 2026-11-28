@@ -50,6 +50,9 @@ from app.domain.reply import ReplyLabel
 from app.domain.state import LeadState
 from app.domain.template import CampaignTemplates
 from app.services import learning
+from app.services.autopilot import pursue as autopilot_pursue
+from app.services.autopilot import scoring as autopilot_scoring
+from app.services.candidate import fit_store
 from app.services.drafting.from_template import draft_from_template
 from app.services.drafting.generator import DraftResult, generate_draft
 from app.services.drafting.prompts import reply_subject
@@ -619,6 +622,8 @@ async def handle_poll_ats_feed(ctx: WorkerContext, session: AsyncSession, job: J
         session, org_ctx, source=source, slug=slug, postings=result.rows
     )
 
+    await autopilot_scoring.enqueue_scores(session, org_ctx, result.rows)
+
     logger.info(
         "polled an ats board",
         extra={
@@ -634,6 +639,47 @@ async def handle_poll_ats_feed(ctx: WorkerContext, session: AsyncSession, job: J
             "reopened": diff.reopened,
             "signals": len(signals.created),
         },
+    )
+
+
+async def handle_score_fit(ctx: WorkerContext, session: AsyncSession, job: Job) -> None:
+    """Score one posting by itself (ADR-087). A refusal is recorded and the job succeeds.
+
+    "Nothing to score" (no facts yet, no text, no requirements) is a correct answer rather than a
+    fault, and retrying would spend quota to hear it again.
+    """
+    job_post_id = _payload_uuid(job, "job_post_id")
+    post = await session.get(JobPost, job_post_id)
+    if post is None or post.org_id != job.org_id:
+        raise PermanentFailure(f"job posting {job_post_id} not found in this org")
+    try:
+        await fit_store.compute(
+            session,
+            OrgContext(org_id=job.org_id),
+            router=ctx.router_for(session, job.org_id),
+            post=post,
+        )
+    except fit_store.NothingToScore as refused:
+        logger.info(
+            "a posting was not auto-scored",
+            extra={"job_post_id": str(post.id), "reason": str(refused)[:120]},
+        )
+        return
+    await autopilot_pursue.queue_if_worth_it(session, OrgContext(org_id=job.org_id), post)
+
+
+async def handle_pursue_posting(ctx: WorkerContext, session: AsyncSession, job: Job) -> None:
+    """Look up and import a recruiter for one shortlisted posting (ADR-087)."""
+    job_post_id = _payload_uuid(job, "job_post_id")
+    post = await session.get(JobPost, job_post_id)
+    if post is None or post.org_id != job.org_id:
+        raise PermanentFailure(f"job posting {job_post_id} not found in this org")
+    outcome = await autopilot_pursue.run(
+        session, OrgContext(org_id=job.org_id, actor_id=autopilot_pursue.ACTOR), post, ctx.settings
+    )
+    logger.info(
+        "a posting was pursued",
+        extra={"job_post_id": str(post.id), "outcome": outcome[:160]},
     )
 
 
@@ -839,5 +885,7 @@ HANDLERS: dict[str, Handler] = {
     JobKind.POLL_ATS_FEED: handle_poll_ats_feed,
     JobKind.POLL_CAREERS_PAGE: handle_poll_careers_page,
     JobKind.TAILOR_RESUME: handle_tailor_resume,
+    JobKind.SCORE_FIT: handle_score_fit,
+    JobKind.PURSUE_POSTING: handle_pursue_posting,
     JobKind.RENDER_RESUME_PDF: handle_render_resume_pdf,
 }
