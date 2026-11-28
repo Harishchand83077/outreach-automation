@@ -99,7 +99,11 @@ function Metric({ label, value, note, tone, featured, icon: IconComponent }) {
 function FunnelRow({ label, value, of, terminal }) {
   const share = of > 0 ? Math.max(value / of, value > 0 ? 0.02 : 0) : 0;
   return (
-    <div className="funnel-row" data-terminal={terminal ? "true" : undefined}>
+    <div
+      className="funnel-row"
+      data-terminal={terminal ? "true" : undefined}
+      title={of > 0 ? `${Math.round((value / of) * 100)}% of the widest stage` : undefined}
+    >
       <span className="funnel-label">{label}</span>
       <div className="funnel-track">
         <div

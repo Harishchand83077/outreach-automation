@@ -204,10 +204,10 @@ export default function Galaxy({ nodes, onSelect, reducedMotion }) {
 
     let frame = 0;
     let running = true;
-    const clock = new THREE.Clock();
+    const startedAt = performance.now();
     const tick = () => {
       if (!running) return;
-      const t = clock.getElapsedTime();
+      const t = (performance.now() - startedAt) / 1000;
       if (!dragging) {
         // Inertia decays toward a gentle idle spin (none at all when motion is reduced).
         const idle = reducedMotion ? 0 : 0.0016;
