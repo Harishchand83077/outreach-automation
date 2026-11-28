@@ -654,3 +654,20 @@ table tbody tr:hover {
     max-height: 280px;
   }
 }
+
+/* ------------------------------------------------------------------ leads (ADR-092) */
+
+.lead-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.lead-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: var(--text-xs);
+}
+.lead-row[data-active="true"] {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}

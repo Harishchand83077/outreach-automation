@@ -5,13 +5,24 @@
 // An operator with a thousand leads cannot scroll to find one, so email is a search box, and
 // name, company and state are filters that combine as AND.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 
 import { getJson, postJson } from "./api";
 import { navigate } from "./router";
 import { Drawer, Icons, PageHeader, SkeletonList, stateTone } from "./ui";
 
 const LEADS_PAGE = 25;
+
+//: The states people filter by most, as chips; the dropdown still holds every state.
+const STATE_CHIPS = [
+  ["", "All"],
+  ["AWAITING_APPROVAL", "Awaiting approval"],
+  ["SENT", "Sent"],
+  ["REPLIED", "Replied"],
+  ["MEETING_BOOKED", "Booked"],
+  ["BOUNCED", "Bounced"],
+];
 
 const STATES = [
   "NEW",
@@ -82,6 +93,44 @@ export default function Leads({ campaignId, openLeadId = null, onError, onToast 
   );
   const anyFilter = Object.values(applied).some((value) => value.trim());
 
+  // Typing searches by itself after a pause (not per keystroke): the old form needed a press of
+  // Search, which is why filtering felt dead. 400ms is long enough that a request is never made
+  // mid-word and short enough to read as live.
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const timer = setTimeout(() => apply(filters), 400);
+    return () => clearTimeout(timer);
+    // `apply` only sets state; the filters are the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters]);
+
+  // Keyboard: J/K move the highlighted row, Enter opens it, `/` jumps to the search box. Inactive
+  // while typing in a field or with the drawer open.
+  const [row, setRow] = useState(0);
+  const searchBox = useRef(null);
+  useEffect(() => {
+    const onKey = (event) => {
+      const tag = event.target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || openLead) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "j" || key === "arrowdown") {
+        event.preventDefault();
+        setRow((r) => Math.min(r + 1, Math.max(page.leads.length - 1, 0)));
+      } else if (key === "k" || key === "arrowup") {
+        event.preventDefault();
+        setRow((r) => Math.max(r - 1, 0));
+      } else if (key === "enter" && page.leads[row]) {
+        navigate(`/leads/${page.leads[row].id}`);
+      } else if (key === "/") {
+        event.preventDefault();
+        searchBox.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   return (
     <>
       <PageHeader icon={Icons.leads} eyebrow="Workspace" title={<>Leads</>}>
@@ -90,6 +139,32 @@ export default function Leads({ campaignId, openLeadId = null, onError, onToast 
         searched: a search box over drafts and replies would be an export of
         everything anybody ever wrote.
       </PageHeader>
+
+      <div className="segmented" role="tablist" aria-label="Quick filter by state">
+        {STATE_CHIPS.map(([value, label]) => (
+          <button
+            key={value || "all"}
+            type="button"
+            role="tab"
+            aria-selected={applied.state === value}
+            className="segmented-item"
+            onClick={() => {
+              const next = { ...filters, state: value };
+              setFilters(next);
+              apply(next);
+            }}
+          >
+            {applied.state === value ? (
+              <motion.span
+                layoutId="leads-chip"
+                className="segmented-pill"
+                transition={{ type: "spring", stiffness: 420, damping: 34 }}
+              />
+            ) : null}
+            <span className="segmented-label">{label}</span>
+          </button>
+        ))}
+      </div>
 
       <form
         className="filters"
@@ -102,6 +177,7 @@ export default function Leads({ campaignId, openLeadId = null, onError, onToast 
           <label htmlFor="f-email">Email</label>
           <input
             id="f-email"
+            ref={searchBox}
             type="search"
             value={filters.email}
             onChange={set("email")}
@@ -188,14 +264,27 @@ export default function Leads({ campaignId, openLeadId = null, onError, onToast 
               </tr>
             </thead>
             <tbody>
-              {page.leads.map((lead) => (
-                <tr
+              {page.leads.map((lead, index) => (
+                <motion.tr
                   key={lead.id}
+                  className="lead-row"
+                  data-active={index === row ? "true" : undefined}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(index, 10) * 0.025, duration: 0.25 }}
                   onClick={() => navigate(`/leads/${lead.id}`)}
+                  onMouseEnter={() => setRow(index)}
                   style={{ cursor: "pointer" }}
                 >
                   <td className="mono">{lead.email}</td>
-                  <td>{lead.full_name || "—"}</td>
+                  <td>
+                    <span className="lead-name">
+                      <span className="inbox-avatar lead-avatar" aria-hidden="true">
+                        {(lead.full_name || lead.email).slice(0, 1).toUpperCase()}
+                      </span>
+                      {lead.full_name || "—"}
+                    </span>
+                  </td>
                   <td>{lead.company_name || "—"}</td>
                   <td>
                     <span className="badge" data-tone={stateTone(lead.state)}>
@@ -215,7 +304,7 @@ export default function Leads({ campaignId, openLeadId = null, onError, onToast 
                       ? new Date(lead.next_action_at).toLocaleString()
                       : "—"}
                   </td>
-                </tr>
+                </motion.tr>
               ))}
             </tbody>
           </table>
