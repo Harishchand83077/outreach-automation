@@ -5538,3 +5538,11 @@ and stacked checkboxes, and the Application basics form was a single column beca
 beside it, saved on release so dragging sends no request per tick), animated `role="switch"`
 toggles, the campaign picker beside the automatic-lookup switch (which stays disabled until a
 campaign is chosen), and a responsive `.form-grid`. Behaviour and endpoints are unchanged.
+
+## ADR-096 — Opportunities uses the Cockpit's lanes and cards
+
+**Decision.** Seen live, the Opportunities board was plain text headings and a small unstyled card.
+It now uses the same glass lanes (a stage-coloured dot and count), the same job cards with the fit
+gauge from `GET /opportunities`, a segmented Board/List switch with a sliding highlight, and a
+card grid for the list view. The timeline/tasks/notes detail is unchanged. (The Cockpit remains the
+screen for dragging cards between stages.)

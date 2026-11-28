@@ -1,6 +1,22 @@
 import { useState } from "react";
+import { motion } from "framer-motion";
+
+import { FitGauge } from "./FitGauge";
 import { Empty, PageHeader, Skeleton, useLoad } from "./ui";
 import { getJson, postJson } from "./api";
+import "./cockpit.css";
+
+//: One colour per stage, shared with the Cockpit's lanes.
+const STAGE_COLOR = {
+  saved: "#4f8cff",
+  preparing: "#a06bff",
+  ready: "#8f7bff",
+  applied: "#2fd0c4",
+  in_conversation: "#ffb340",
+  interviewing: "#ff8a4c",
+  offer: "#4ade80",
+  closed: "#7a8494",
+};
 
 const STATUSES = [
   "saved",
@@ -31,40 +47,63 @@ function statusTone(s) {
   return "inherit";
 }
 
-function OpportunityCard({ opp, onClick }) {
+function OpportunityCard({ opp, onClick, index = 0 }) {
   return (
-    <div
-      className="card"
-      onClick={() => onClick(opp)}
-      style={{ cursor: "pointer", marginBottom: 8 }}
+    <motion.li
+      className="job-card opp-card"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: Math.min(index, 8) * 0.04, type: "spring", stiffness: 380, damping: 30 }}
+      whileHover={{ y: -3 }}
     >
-      <div style={{ fontWeight: 600, fontSize: 14 }}>{opp.title}</div>
-      {opp.company_domain && (
-        <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{opp.company_domain}</div>
-      )}
-      <div style={{ fontSize: 12, marginTop: 4, color: statusTone(opp.status) }}>
-        {STATUS_LABEL[opp.status] ?? opp.status}
+      <div
+        className="job-card-face"
+        style={{ "--stage": STAGE_COLOR[opp.status] ?? STAGE_COLOR.saved }}
+        role="button"
+        tabIndex={0}
+        aria-label={`Open ${opp.title}`}
+        onClick={() => onClick(opp)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onClick(opp);
+          }
+        }}
+      >
+        <div className="job-card-body">
+          <div className="job-card-text">
+            <strong>{opp.title}</strong>
+            <span>{opp.company_domain || STATUS_LABEL[opp.status] || opp.status}</span>
+          </div>
+          {opp.fit_score != null ? <FitGauge score={opp.fit_score} /> : null}
+        </div>
       </div>
-    </div>
+    </motion.li>
   );
 }
 
-function PipelineBoard({ opps, onMove, onSelect }) {
+function PipelineBoard({ opps, onSelect }) {
   const cols = STATUSES.filter((s) => s !== "closed");
   return (
-    <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 8 }}>
-      {cols.map((s) => (
-        <div key={s} style={{ minWidth: 180, flex: "0 0 180px" }}>
-          <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 8, color: "var(--text-muted)" }}>
-            {STATUS_LABEL[s]} ({opps.filter((o) => o.status === s).length})
+    <div className="opp-board">
+      {cols.map((s) => {
+        const items = opps.filter((o) => o.status === s);
+        return (
+          <div key={s} className="lane" style={{ "--stage": STAGE_COLOR[s] }}>
+            <header className="lane-head">
+              <span className="lane-dot" />
+              <strong>{STATUS_LABEL[s]}</strong>
+              <span className="lane-count">{items.length}</span>
+            </header>
+            <ul className="lane-list">
+              {items.map((o, i) => (
+                <OpportunityCard key={o.id} opp={o} index={i} onClick={onSelect} />
+              ))}
+              {items.length === 0 ? <li className="lane-empty">Nothing here</li> : null}
+            </ul>
           </div>
-          {opps
-            .filter((o) => o.status === s)
-            .map((o) => (
-              <OpportunityCard key={o.id} opp={o} onClick={onSelect} />
-            ))}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -222,23 +261,34 @@ export default function Opportunities() {
 
   return (
     <div style={{ padding: "0 16px" }}>
-      <PageHeader title="Opportunities">
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            className={`btn ${view === "board" ? "btn-primary" : "btn-secondary"}`}
-            style={{ fontSize: 12 }}
-            onClick={() => setView("board")}
-          >
-            Board
-          </button>
-          <button
-            className={`btn ${view === "list" ? "btn-primary" : "btn-secondary"}`}
-            style={{ fontSize: 12 }}
-            onClick={() => setView("list")}
-          >
-            List
-          </button>
-        </div>
+      <PageHeader
+        eyebrow="Job hunt"
+        title="Opportunities"
+        actions={
+          <div className="segmented" role="tablist">
+            {["board", "list"].map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={view === id}
+                className="segmented-item"
+                onClick={() => setView(id)}
+              >
+                {view === id ? (
+                  <motion.span
+                    layoutId="opp-view"
+                    className="segmented-pill"
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  />
+                ) : null}
+                <span className="segmented-label">{id === "board" ? "Board" : "List"}</span>
+              </button>
+            ))}
+          </div>
+        }
+      >
+        Every job you are pursuing, by stage. Open one to see its timeline, tasks and notes.
       </PageHeader>
 
       {load.loading ? (
@@ -254,11 +304,11 @@ export default function Opportunities() {
       ) : view === "board" ? (
         <PipelineBoard opps={list} onSelect={setSelected} />
       ) : (
-        <div>
-          {list.map((o) => (
-            <OpportunityCard key={o.id} opp={o} onClick={setSelected} />
+        <ul className="opp-list">
+          {list.map((o, i) => (
+            <OpportunityCard key={o.id} opp={o} index={i} onClick={setSelected} />
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
