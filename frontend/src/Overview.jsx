@@ -24,6 +24,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getJson } from "./api";
 import { Link } from "./router";
+import { motion } from "framer-motion";
+
 import { ActivityChart, Icons, SkeletonList } from "./ui";
 
 /** Counts from 0 to `target` over ~500ms when `target` first becomes a positive number. */
@@ -76,7 +78,36 @@ function useAsked(path, onError) {
   return { data, asked, reload: load };
 }
 
-function Metric({ label, value, note, tone, featured, icon: IconComponent }) {
+/** The last days as a line that draws itself. Real daily counts only; nothing is interpolated. */
+function Sparkline({ values }) {
+  if (!values || values.length < 2 || !values.some((v) => v > 0)) return null;
+  const width = 100;
+  const height = 28;
+  const peak = Math.max(1, ...values);
+  const step = width / (values.length - 1);
+  const points = values.map((v, i) => [i * step, height - 2 - (v / peak) * (height - 6)]);
+  const path = points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`).join(" ");
+  return (
+    <svg
+      className="spark"
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <motion.path
+        d={path}
+        fill="none"
+        strokeWidth="1.6"
+        vectorEffect="non-scaling-stroke"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ duration: 1.1, ease: "easeOut" }}
+      />
+    </svg>
+  );
+}
+
+function Metric({ label, value, note, tone, featured, icon: IconComponent, trend }) {
   const animated = useCountUp(typeof value === "number" ? value : null);
   const display = typeof value === "number" ? animated : value;
   return (
@@ -90,6 +121,7 @@ function Metric({ label, value, note, tone, featured, icon: IconComponent }) {
         {label}
       </span>
       <span className="metric-value">{display}</span>
+      <Sparkline values={trend} />
       {note ? <p className="metric-note">{note}</p> : null}
     </div>
   );
@@ -308,6 +340,7 @@ export default function Overview({ onError, mayAdminister }) {
                   <Metric
                     label="Emails sent"
                     value={stats.emails_sent}
+                    trend={activity?.series?.map((p) => p.sent)}
                     note="Counts messages, so two sends to one person are two."
                     featured
                     icon={Icons.send}
@@ -315,6 +348,7 @@ export default function Overview({ onError, mayAdminister }) {
                   <Metric
                     label="Replied"
                     value={stats.replied}
+                    trend={activity?.series?.map((p) => p.replies)}
                     tone={stats.replied > 0 ? "success" : undefined}
                     note="Leads that ever reached a reply."
                   />

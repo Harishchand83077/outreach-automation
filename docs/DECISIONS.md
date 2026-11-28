@@ -5521,10 +5521,11 @@ needed a press of Search; a request is never made mid-word). Six state chips wit
 highlight sit above the form, and J/K, Enter and `/` move, open and search. Rows enter with a short
 stagger and show an avatar. No endpoint changed.
 
-## ADR-094 — Overview depth, and no invented sparklines
+## ADR-094 — Overview depth, and sparklines from real data only
 
 **Decision.** Overview metric tiles, action cards and funnel bars get the shared depth treatment
-(lift, tone-coloured top rule, glow, gradient bars with a share-on-hover tooltip). **No sparklines**:
-no endpoint returns a history, and a trend line drawn from invented points would be exactly the
-confident wrong number this product refuses elsewhere. If a history endpoint is added later, the
-tiles have room for one. Also replaces the deprecated `THREE.Clock` in the Cockpit galaxy.
+(lift, tone-coloured top rule, glow, gradient bars with a share-on-hover tooltip). **Sparklines come from real data only.** This ADR first said no history endpoint exists; that was
+wrong: `GET /campaigns/{id}/activity` returns real daily sends and replies (the Activity chart uses
+it). The Emails sent and Replied tiles draw a sparkline from that series, draw nothing when every
+count is zero, and never interpolate. Meetings booked and Bounced have no daily series, so they have
+none. Also replaces the deprecated `THREE.Clock` in the Cockpit galaxy.
