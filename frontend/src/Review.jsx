@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { AnimatePresence, motion } from "framer-motion";
 import { getJson, postJson } from "./api";
 import { Empty, Icons, PageHeader } from "./ui";
 
@@ -414,7 +415,51 @@ export default function ReviewQueue({ campaignId, onError, onToast, onChanged })
           campaign.
         </Empty>
       ) : (
-        page.drafts.map((item, index) => (
+        <div className="triage">
+          <ol className="triage-rail" aria-label="Drafts waiting for review">
+            {page.drafts.map((item, index) => {
+              const name = item.lead.full_name || item.lead.email;
+              return (
+                <li key={item.draft_id}>
+                  <button
+                    type="button"
+                    className="triage-item"
+                    data-active={index === focused}
+                    onClick={() => setFocused(index)}
+                  >
+                    {index === focused ? (
+                      <motion.span
+                        layoutId="triage-pill"
+                        className="triage-pill"
+                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                      />
+                    ) : null}
+                    <span className="triage-avatar" aria-hidden="true">
+                      {name.slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="triage-text">
+                      <strong>{name}</strong>
+                      <span>{item.subject}</span>
+                    </span>
+                    {item.status === "validation_failed" ? (
+                      <span className="triage-warn" title="Validation failed" />
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="triage-detail">
+            <AnimatePresence mode="wait" initial={false}>
+              {page.drafts.map((item, index) =>
+                index !== focused ? null : (
+                  <motion.div
+                    key={item.draft_id}
+                    initial={{ opacity: 0, x: 28 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -28 }}
+                    transition={{ duration: 0.18 }}
+                  >
           <article
             key={item.draft_id}
             className="card"
@@ -556,7 +601,12 @@ export default function ReviewQueue({ campaignId, onError, onToast, onChanged })
               </div>
             ) : null}
           </article>
-        ))
+                  </motion.div>
+                ),
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
       )}
 
       <div className="pager">

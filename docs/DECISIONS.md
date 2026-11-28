@@ -5496,3 +5496,12 @@ Today was rebuilt with spring exit, a drawn check and a progress ring. All Cockp
 `cp-` prefixed: the first Cockpit release defined global `.stat`, `.hero`, `.eyebrow` and `.drawer`,
 which collided with existing screens (the Leads drawer in particular). A server-render smoke test
 (`Screens.test.jsx`) covers the restyled screens. Reduced motion switches all of it off.
+
+## ADR-091 — Review becomes a triage view; approval stays a deliberate act
+
+**Decision.** The Review queue is now a split view: a rail of waiting drafts (avatar, name, subject,
+a red dot for a failed validation) with a spring-animated focus pill, and the focused draft on the
+right, sliding as J/K moves between them. All of the existing logic is untouched (keyboard keys,
+bulk actions, validation, the booking-webhook warning, attachments). **Deliberately no swipe or drag
+to approve**: approving leads to a real email in `live` mode, and a stray drag must not be able to
+do that. Approve and Reject stay explicit presses or the A and R keys.

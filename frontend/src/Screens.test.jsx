@@ -15,6 +15,7 @@ vi.mock("./api", () => ({
 
 import Opportunities from "./Opportunities";
 import People from "./People";
+import Review from "./Review";
 import Shortlist from "./Shortlist";
 import Today from "./Today";
 
@@ -28,6 +29,11 @@ describe("screens render", () => {
     expect(renderToString(<Shortlist campaign={null} onError={noop} onToast={noop} />)).toContain(
       "Shortlist",
     );
+  });
+  it("Review", () => {
+    expect(() =>
+      renderToString(<Review campaignId="" onError={noop} onToast={noop} onChanged={noop} />),
+    ).not.toThrow();
   });
   it("People", () => {
     expect(renderToString(<People onError={noop} onToast={noop} />)).toContain("People to look up");
