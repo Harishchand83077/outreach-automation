@@ -357,3 +357,116 @@ table tbody tr:hover {
   stroke-linecap: round;
   filter: drop-shadow(0 0 6px var(--success));
 }
+
+/* ------------------------------------------------------------------ review triage (ADR-091) */
+
+.triage {
+  display: grid;
+  grid-template-columns: minmax(230px, 300px) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.triage-rail {
+  position: sticky;
+  top: 72px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(12px);
+}
+.triage-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+.triage-item:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.triage-item[data-active="true"] {
+  color: var(--text);
+}
+.triage-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, var(--accent-soft), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.triage-avatar,
+.triage-text,
+.triage-warn {
+  position: relative;
+}
+.triage-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), #a06bff);
+  color: white;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.triage-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.triage-text strong {
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.triage-text span {
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.triage-warn {
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 10px var(--danger);
+}
+.triage-detail .card {
+  margin-top: 0;
+}
+@media (max-width: 900px) {
+  .triage {
+    grid-template-columns: 1fr;
+  }
+  .triage-rail {
+    position: static;
+    flex-direction: row;
+    max-height: none;
+    overflow-x: auto;
+  }
+  .triage-item {
+    min-width: 220px;
+  }
+}
