@@ -51,6 +51,7 @@ from app.api.routers import (
     review,
     search,
     searchkeys,
+    setup,
     signals,
     team,
     unsubscribe,
@@ -232,6 +233,7 @@ def create_app(settings: Settings | None = None, *, limiter: RateLimit | None = 
     application.include_router(connect.router, prefix="/api/v1")
     application.include_router(search.router, prefix="/api/v1")
     application.include_router(autopilot.router, prefix="/api/v1")
+    application.include_router(setup.router, prefix="/api/v1")
     application.include_router(team.router, prefix="/api/v1")
     application.include_router(platform.router, prefix="/api/v1")
     application.include_router(oauth.router, prefix="/api/v1")

@@ -48,6 +48,13 @@ function Step({ step, isNext }) {
         </div>
         <p className="hint">{step.why}</p>
         {step.detail ? <p className="setup-detail">{step.detail}</p> : null}
+        {/* The evidence, not just the tick: when it last demonstrably worked, or that it has not
+            been proven to. Plain text: alert and job text came from elsewhere. */}
+        {step.verifiedAt && step.state !== "attention" ? (
+          <p className="hint">Last worked {new Date(step.verifiedAt).toLocaleString()}.</p>
+        ) : step.truth === "configured" && step.state === "done" ? (
+          <p className="hint">Set up, but nothing yet shows it working.</p>
+        ) : null}
       </div>
       <Link
         className="btn"
@@ -77,7 +84,7 @@ function Group({ title, note, steps, next }) {
 }
 
 export default function Setup({ onError }) {
-  // Seven of our own reads, and no provider is called by any of them.
+  // Eight of our own reads, and no provider is called by any of them.
   const mailboxes = useLoad("/mailboxes", onError);
   const sending = useLoad("/admin/sending-config", onError);
   const contactKeys = useLoad("/provider-keys", onError);
@@ -85,6 +92,8 @@ export default function Setup({ onError }) {
   const booking = useLoad("/booking-webhook", onError);
   const tokens = useLoad("/mcp-tokens", onError);
   const facts = useLoad("/profile/facts", onError);
+  // The truth model (ADR-097): stored rows only, so it too calls no provider.
+  const health = useLoad("/setup/health", onError);
 
   const steps = buildSteps({
     mailboxes,
@@ -94,6 +103,7 @@ export default function Setup({ onError }) {
     booking,
     tokens,
     facts,
+    health,
   });
   const tally = progress(steps);
   const next = nextStep(steps);

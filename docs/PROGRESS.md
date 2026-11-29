@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S24 - Setup truth model - 2026-11-29.** ADR-097, slice 1 of `docs/plans/setup-control-tower.md`. `GET /setup/health` derives per-step state (attention / verified / configured / off / unknown), last-worked time and open problems from stored rows only (no provider, no DNS, no SMTP, no send-mode decision; a source test enforces it). Setup now shows problems instead of Done for a mailbox with an open expiry alert, names a campaign booking link that books nothing, shows dead jobs, and adds job-hunt steps (resume, boards, threshold, basics, connections, extension, worker, pipeline). Without the route (API not redeployed) Setup behaves as before. Alerts still have no resolved_at: open = unacknowledged and raised within 3 days until the needs-human migration (slice 4). **Redeploy needed for the new route.**
+
 **S23 - job-hunt autopilot - 2026-11-28.** ADR-087. Postings with text score themselves (`SCORE_FIT`, free chain, 40/day), a threshold (default 60%) makes the Shortlist screen, and `GET /job-posts/{id}/pack` plus MCP `get_application_pack` gather recruiters, referrals and paste-ready connection notes. Application basics (`/profile/basics`) seed the answer bank and MCP `get_application_answers` lets the owner's Claude in Chrome fill a form and stop before submit. Lookups still spend a credit only on a press; the extension stays suggest-only; nothing drives LinkedIn. Migration `a15d3c7e9b20`. **Redeploy needed.**
 
 **S21 — lead notes, review campaign filter, keyboard overlay — merged 2026-11-22.** ADR-078/079.
