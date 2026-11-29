@@ -1,5 +1,7 @@
 """Setup's truth model against real rows (ADR-097)."""
 
+# ruff: noqa: F811 -- the shared api/owner fixtures are imported and used as test parameters.
+
 from __future__ import annotations
 
 import uuid
