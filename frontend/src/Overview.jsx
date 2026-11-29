@@ -26,6 +26,8 @@ import { getJson } from "./api";
 import { Link } from "./router";
 import { motion } from "framer-motion";
 
+import NextBestAction from "./NextBestAction";
+
 import { ActivityChart, Icons, SkeletonList } from "./ui";
 
 /** Counts from 0 to `target` over ~500ms when `target` first becomes a positive number. */
@@ -220,6 +222,8 @@ export default function Overview({ onError, mayAdminister }) {
           </Link>
         </div>
       </div>
+
+      <NextBestAction />
 
       <div className="sections">
         {/* ---------------------------------------------------------- needs you now */}
