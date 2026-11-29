@@ -5559,3 +5559,16 @@ nothing; a step with no backing field is `unknown`, never guessed. The campaign 
 reuses `domain.booking.why_it_books_nothing`, so Setup and the worker cannot disagree. The plan and
 slices are in `docs/plans/setup-control-tower.md`. Alert auto-resolution (a migration) is its own
 `needs-human` slice.
+
+## ADR-099 — The Overview opens on one next best action
+
+**Decision.** A ranked deck above the Overview: one card at a time, most urgent first (reconnect a
+lapsed mailbox, open critical alerts, replies to answer, drafts to review, tasks due, shortlisted
+jobs, signals with nobody to write to), moved with J and K. The order is `rankActions` in
+`frontend/src/nextActions.js`, a pure function with tests (answer people before sending anything new;
+no card for a zero or unreadable count). Every card is a link to the screen that does the work: the
+deck never sends, approves or spends. All reads are ones the dashboard already makes and are silent
+on failure, so a route an API does not have yet means fewer cards, not an error. The critical-alerts
+card is supported by the ranking but not yet fed: until alerts can be resolved (ADR-098) the list
+cannot tell a live critical alert from one that cleared weeks ago, and a stale card would be worse
+than none.

@@ -16,6 +16,7 @@ vi.mock("./api", () => ({
 import Inbox from "./Inbox";
 import JobHunt from "./JobHunt";
 import Leads from "./Leads";
+import NextBestAction from "./NextBestAction";
 import Opportunities from "./Opportunities";
 import People from "./People";
 import Review from "./Review";
@@ -55,6 +56,9 @@ describe("screens render", () => {
     expect(renderToString(<SendSimulator campaignId="c1" sendMode="disabled" onError={noop} />)).toContain(
       "When would this send?",
     );
+  });
+  it("NextBestAction draws nothing until every read has settled", () => {
+    expect(renderToString(<NextBestAction />)).toBe("");
   });
   it("Review", () => {
     expect(() =>
