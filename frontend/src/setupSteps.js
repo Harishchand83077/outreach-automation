@@ -14,6 +14,124 @@
 // screens that own each control. A second copy of "is this mailbox working?" here would be this
 // project's signature defect in the one place whose job is to be believed.
 
+// ---------------------------------------------------------------------------------------------
+// The truth model (ADR-097). `GET /setup/health` says, per step, whether it is configured, when it
+// last demonstrably worked and what is open against it. The steps above only know "a field is set",
+// which is how Setup said Done for a mailbox with eleven critical expiry alerts.
+//
+// **It can only make a step worse, never better.** An open problem turns Done into Attention; a
+// quiet health read leaves a step as it was. If `/setup/health` is missing (an API not yet
+// redeployed) or failed, every step is exactly what it was before, and the extra steps below stay
+// out of the summary.
+
+/** Health entries by step id, or an empty map when the read has not come back. */
+function healthById(health) {
+  if (!health || !health.asked || health.failed || !health.data) return {};
+  return Object.fromEntries((health.data.steps ?? []).map((entry) => [entry.id, entry]));
+}
+
+/** Put the truth on a step: a problem demotes it, and the evidence travels with it. */
+function overlay(step, entry) {
+  if (!entry) return step;
+  const problems = entry.problems ?? [];
+  if (problems.length) {
+    return {
+      ...step,
+      state: "attention",
+      detail: problems.join(" "),
+      verifiedAt: entry.verified_at,
+      truth: entry.state,
+    };
+  }
+  return { ...step, verifiedAt: entry.verified_at, truth: entry.state };
+}
+
+const HEALTH_STEPS = [
+  {
+    id: "worker",
+    title: "Background worker",
+    why: "Researches leads, drafts, polls job boards and scores postings. If it stops, nothing moves and nothing says so.",
+    to: "/operations",
+    action: "Open operations",
+  },
+  {
+    id: "pipeline",
+    title: "Drafting pipeline",
+    why: "Work that failed for good stops a campaign quietly: the queue says dead, the campaign says running.",
+    to: "/operations",
+    action: "Open operations",
+  },
+  {
+    id: "resume",
+    title: "Upload your resume",
+    why: "Facts, fit scores and tailored resumes start from it. Without one you type every fact by hand.",
+    to: "/job-hunt",
+    action: "Upload a resume",
+  },
+  {
+    id: "boards",
+    title: "Watch job boards",
+    why: "A watched Greenhouse, Lever or Ashby board is polled daily; its postings are scored by themselves.",
+    to: "/job-hunt",
+    action: "Watch a board",
+  },
+  {
+    id: "threshold",
+    title: "Set your fit threshold",
+    why: "Postings at or above it reach your Shortlist. Until you set one the default of 60% applies.",
+    to: "/shortlist",
+    action: "Open Shortlist",
+  },
+  {
+    id: "basics",
+    title: "Fill in Application basics",
+    why: "Name, links, notice period and pay, typed once, so forms get answers instead of 'needs you'.",
+    to: "/shortlist",
+    action: "Fill them in",
+  },
+  {
+    id: "connections",
+    title: "Import your LinkedIn connections",
+    why: "Lets a shortlisted job show who you already know at the company. The file stays here; LinkedIn is never contacted.",
+    to: "/job-hunt",
+    action: "Import connections",
+  },
+  {
+    id: "extension",
+    title: "Install the browser extension",
+    why: "Saves a job with its text, suggests form answers, and saves a person, all on your own click.",
+    to: "/settings",
+    action: "Create a token",
+  },
+];
+
+/** Steps that exist only because the health read does. Marked so the summary can ignore them. */
+function healthSteps(truth) {
+  return HEALTH_STEPS.map((meta) => {
+    const entry = truth[meta.id];
+    let stateName = "unknown";
+    let detail = null;
+    if (entry) {
+      const problems = entry.problems ?? [];
+      if (problems.length) {
+        stateName = "attention";
+        detail = problems.join(" ");
+      } else if (entry.state === "off") stateName = "todo";
+      else if (entry.state === "unknown") stateName = "unknown";
+      else stateName = "done";
+    }
+    return {
+      ...meta,
+      required: false,
+      state: stateName,
+      detail,
+      verifiedAt: entry?.verified_at ?? null,
+      truth: entry?.state ?? "unknown",
+      fromHealth: true,
+    };
+  });
+}
+
 /** `done` | `todo` | `attention` | `unknown` */
 function state(source, decide) {
   if (!source || !source.asked || source.failed || !source.data) return "unknown";
@@ -25,13 +143,14 @@ function state(source, decide) {
  * @returns Steps in the order somebody should do them. `required` steps gate sending.
  */
 export function buildSteps(sources) {
-  const { mailboxes, sending, contactKeys, searchKeys, booking, tokens, facts } =
+  const { mailboxes, sending, contactKeys, searchKeys, booking, tokens, facts, health } =
     sources;
+  const truth = healthById(health);
 
   const boxes = mailboxes?.data?.mailboxes ?? [];
   const lapsed = boxes.filter((box) => box.needs_reconnect).length;
 
-  return [
+  const base = [
     {
       id: "mailbox",
       required: true,
@@ -129,6 +248,7 @@ export function buildSteps(sources) {
       detail: null,
     },
   ];
+  return [...base.map((step) => overlay(step, truth[step.id])), ...healthSteps(truth)];
 }
 
 /** How far through the required steps we are, counting only what we actually know. */
@@ -138,7 +258,11 @@ export function progress(steps) {
     done: required.filter((step) => step.state === "done").length,
     total: required.length,
     // Any unknown means the summary is not yet a fact, so the screen must not state one.
-    known: steps.every((step) => step.state !== "unknown"),
+    // Steps that exist only because `/setup/health` does are left out: a deployment that has not
+    // got that route yet must not leave the summary on "Checking" for ever.
+    known: steps
+      .filter((step) => !step.fromHealth)
+      .every((step) => step.state !== "unknown"),
   };
 }
 
@@ -157,7 +281,7 @@ const SCREEN_STEPS = {
   overview: ["mailbox", "send-mode"],
   sending: ["mailbox", "send-mode", "search-key", "booking"],
   inbox: ["mailbox", "send-mode"],
-  jobhunt: ["contact-key", "facts", "booking"],
+  jobhunt: ["contact-key", "facts", "booking", "resume", "boards", "connections"],
 };
 
 /**

@@ -145,3 +145,60 @@ describe("nextStepFor", () => {
     expect(nextStepFor("not-a-screen", EMPTY)).toBe(null);
   });
 });
+
+describe("the truth model (ADR-097)", () => {
+  const healthy = (steps) => heard({ steps });
+
+  it("an open problem turns a Done step into Attention and says why", () => {
+    const sources = {
+      ...EMPTY,
+      mailboxes: heard({ mailboxes: [{ usable: true }] }),
+      health: healthy([
+        { id: "mailbox", state: "attention", problems: ["The Gmail connection has expired."], verified_at: null },
+      ]),
+    };
+    const mailbox = step(buildSteps(sources), "mailbox");
+    expect(mailbox.state).toBe("attention");
+    expect(mailbox.detail).toContain("expired");
+  });
+
+  it("a quiet health read never makes a step better than it was", () => {
+    const sources = {
+      ...EMPTY,
+      health: healthy([{ id: "mailbox", state: "verified", problems: [], verified_at: "2026-11-28T10:00:00Z" }]),
+    };
+    // The mailbox list is empty, so the step stays To do even though health says verified.
+    expect(step(buildSteps(sources), "mailbox").state).toBe("todo");
+  });
+
+  it("carries the last-worked time with the step", () => {
+    const sources = {
+      ...EMPTY,
+      mailboxes: heard({ mailboxes: [{ usable: true }] }),
+      health: healthy([{ id: "mailbox", state: "verified", problems: [], verified_at: "2026-11-28T10:00:00Z" }]),
+    };
+    expect(step(buildSteps(sources), "mailbox").verifiedAt).toBe("2026-11-28T10:00:00Z");
+  });
+
+  it("adds the job-hunt steps from health, off meaning To do", () => {
+    const sources = {
+      ...EMPTY,
+      health: healthy([
+        { id: "resume", state: "off", problems: [] },
+        { id: "boards", state: "verified", problems: [], verified_at: "2026-11-28T10:00:00Z" },
+        { id: "pipeline", state: "attention", problems: ["1 draft_reply job(s) failed permanently: x"] },
+      ]),
+    };
+    const steps = buildSteps(sources);
+    expect(step(steps, "resume").state).toBe("todo");
+    expect(step(steps, "boards").state).toBe("done");
+    expect(step(steps, "pipeline").state).toBe("attention");
+  });
+
+  it("a deployment without /setup/health does not leave the summary on Checking", () => {
+    const sources = { ...EMPTY, health: errored };
+    const steps = buildSteps(sources);
+    expect(step(steps, "resume").state).toBe("unknown");
+    expect(progress(steps).known).toBe(true);
+  });
+});
