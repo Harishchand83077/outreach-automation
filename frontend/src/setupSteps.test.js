@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { buildSteps, nextStep, nextStepFor, progress } from "./setupSteps";
+import {
+  GOALS,
+  UNLOCKS,
+  buildSteps,
+  nextStep,
+  nextStepFor,
+  progress,
+  readiness,
+  stepsForGoal,
+  visualState,
+} from "./setupSteps";
 
 const heard = (data) => ({ data, asked: true, failed: false });
 const waiting = { data: null, asked: false, failed: false };
@@ -200,5 +210,45 @@ describe("the truth model (ADR-097)", () => {
     const steps = buildSteps(sources);
     expect(step(steps, "resume").state).toBe("unknown");
     expect(progress(steps).known).toBe(true);
+  });
+});
+
+describe("control-tower helpers", () => {
+  it("looks like what it is", () => {
+    expect(visualState({ state: "attention" })).toBe("attention");
+    expect(visualState({ state: "unknown" })).toBe("unknown");
+    expect(visualState({ state: "todo" })).toBe("off");
+    expect(visualState({ state: "done", truth: "verified" })).toBe("verified");
+    // Done with no evidence is configured, never verified.
+    expect(visualState({ state: "done", truth: "configured" })).toBe("configured");
+    expect(visualState({ state: "done" })).toBe("configured");
+  });
+
+  it("filters steps by goal, and Both is everything", () => {
+    const steps = buildSteps({ ...EMPTY, health: { data: { steps: [] }, asked: true, failed: false } });
+    const ids = (goal) => stepsForGoal(steps, goal).map((one) => one.id);
+    expect(ids("both")).toHaveLength(steps.length);
+    expect(ids("outreach")).toContain("booking");
+    expect(ids("outreach")).not.toContain("resume");
+    expect(ids("job")).toContain("resume");
+    expect(ids("job")).not.toContain("search-key");
+    expect(GOALS.map((g) => g.id)).toEqual(["both", "outreach", "job"]);
+  });
+
+  it("names what every step unlocks", () => {
+    for (const step of buildSteps(EMPTY)) {
+      expect(UNLOCKS[step.id]?.length, step.id).toBeGreaterThan(0);
+    }
+  });
+
+  it("counts verified steps and broken ones, ignoring what it cannot read", () => {
+    const steps = [
+      { state: "done", truth: "verified" },
+      { state: "done", truth: "configured" },
+      { state: "attention" },
+      { state: "unknown" },
+      { state: "todo" },
+    ];
+    expect(readiness(steps)).toEqual({ verified: 1, total: 4, broken: 1 });
   });
 });
