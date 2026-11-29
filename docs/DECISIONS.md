@@ -5546,3 +5546,16 @@ It now uses the same glass lanes (a stage-coloured dot and count), the same job 
 gauge from `GET /opportunities`, a segmented Board/List switch with a sliding highlight, and a
 card grid for the list view. The timeline/tasks/notes detail is unchanged. (The Cockpit remains the
 screen for dragging cards between stages.)
+
+## ADR-097 — Setup is a read-only truth surface; verification is derived, never by calling providers
+
+**Context.** Setup showed "Done" for steps that were configured but not working (a mailbox with
+11 critical expiry alerts; a booking step while a draft job died on a bad booking link).
+
+**Decision.** Each Setup step has a derived state (`verified`, `configured`, `attention`, `unknown`,
+`off`), a last-verified time and a list of problems, all computed from stored rows by one read-only
+endpoint, `GET /setup/health`. It calls no provider, makes no DNS lookup, touches no SMTP and enqueues
+nothing; a step with no backing field is `unknown`, never guessed. The campaign booking-link check
+reuses `domain.booking.why_it_books_nothing`, so Setup and the worker cannot disagree. The plan and
+slices are in `docs/plans/setup-control-tower.md`. Alert auto-resolution (a migration) is its own
+`needs-human` slice.
