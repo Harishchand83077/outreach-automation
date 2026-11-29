@@ -18,6 +18,7 @@ import { useLoad } from "./useLoad";
 export default function NextBestAction() {
   const reduced = useReducedMotion();
   const mailboxes = useLoad("/mailboxes");
+  const attention = useLoad("/admin/needs-attention");
   const replies = useLoad("/inbox/threads?folder=needs_reply&limit=50");
   const drafts = useLoad("/review/drafts?limit=1");
   const today = useLoad("/opportunities/today");
@@ -25,16 +26,16 @@ export default function NextBestAction() {
   const signals = useLoad("/signals?state=new");
   const [index, setIndex] = useState(0);
 
-  const reads = [mailboxes, replies, drafts, today, shortlist, signals];
+  const reads = [mailboxes, attention, replies, drafts, today, shortlist, signals];
   const settled = reads.every((read) => read.asked);
 
   const cards = rankActions({
     reconnect: mailboxes.data
       ? (mailboxes.data.mailboxes ?? []).filter((one) => one.needs_reconnect).length
       : undefined,
-    // `critical` (open critical alerts) is supported by `rankActions` and is wired in once alerts
-    // can be resolved (ADR-098): until then the alerts list cannot tell a live critical alert from
-    // one that cleared weeks ago, and a stale card would be worse than none.
+    // Open critical alerts: unacknowledged and not closed by the system (ADR-098). An API that
+    // has not been redeployed has no such field, and then there is simply no card.
+    critical: attention.data?.critical_alerts,
     replies: replies.data ? (replies.data.threads ?? []).length : undefined,
     drafts: drafts.data?.total,
     tasks: today.data ? (today.data.tasks ?? []).length : undefined,
