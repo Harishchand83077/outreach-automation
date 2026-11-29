@@ -376,3 +376,8 @@ a session and must be named here first.
 interview tables, so transcripts and reports are kept until you delete them. The plan is 90 days
 for transcripts; until the sweep is extended, deleting an interview, interviewer or session is the
 only erasure.
+
+**Browser voice (ADR-103).** If you press "Talk instead of typing", your speech is transcribed by
+your browser's own recogniser (Google's service in Chrome, Microsoft's in Edge), not by us. We
+receive only the text you confirm and the timing of each answer; audio never reaches our servers
+and is never stored. Typing instead sends nothing to a speech service.

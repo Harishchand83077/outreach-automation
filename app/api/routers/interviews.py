@@ -94,6 +94,9 @@ class SessionIn(BaseModel):
 class TurnIn(BaseModel):
     text: str = Field(min_length=1, max_length=6000)
     seconds_spoken: float | None = Field(default=None, ge=0, le=3600)
+    #: Milliseconds since the session began, from the browser's clock. Delivery metrics only.
+    start_ms: int | None = Field(default=None, ge=0, le=10_800_000)
+    end_ms: int | None = Field(default=None, ge=0, le=10_800_000)
 
 
 def _iv(row: Interview) -> dict[str, Any]:
@@ -535,7 +538,14 @@ async def post_turn(
         raise HTTPException(status_code=409, detail="This session has ended.")
     router_ = build_router(settings, DbUsageStore(session, user.org_id))
     reply = await mock.answer(
-        session, user.ctx, ms, body.text, router=router_, seconds_spoken=body.seconds_spoken
+        session,
+        user.ctx,
+        ms,
+        body.text,
+        router=router_,
+        seconds_spoken=body.seconds_spoken,
+        start_ms=body.start_ms,
+        end_ms=body.end_ms,
     )
     if reply.done:
         await mock.finish(session, user.ctx, ms)

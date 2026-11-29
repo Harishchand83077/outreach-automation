@@ -5660,3 +5660,33 @@ Transcripts are text only; audio is never stored. Three job kinds were planned; 
 **Left for later slices.** The `/prep` dashboard page and Interview Room screen, the two read-only
 MCP tools, booking/status triggers and warm-up tasks, interviewer web research beyond pasted text,
 and the voice provider itself.
+
+
+## ADR-103 — Free browser voice for the Interview Room; paid realtime voice is the measured upgrade
+
+**Decision.** The Interview Room gets voice with no key and no spend: the browser's own speech
+recognition and synthesis (`frontend/src/voice.js`) drive the *existing* text mock. The interviewer's
+wording, the plan, the probes and the scoring are all unchanged and server-side; the browser only
+turns speech into the answer text and reads the question aloud. The API accepts the answer's timing
+(`start_ms`, `end_ms`) so pace and fillers are computed, as for any session.
+
+**Why this first.** It is the only option that costs nothing, needs no account (hard rule 8) and
+keeps the audio path out of our servers. Its limits are real: Chrome and Edge only, the recogniser
+sends audio to the browser vendor, and it is slower and less natural than speech-to-speech.
+`PRIVACY.md` says so.
+
+**Paid upgrade, researched 2026-11-29 and not built.** Roundups disagree on prices and model names,
+so each figure needs checking on the vendor's page before spend:
+- OpenAI Realtime: best-documented, browser-direct over WebRTC with an ephemeral client secret
+  (which fits `VoiceProvider.mint_session`); list price about US$0.05 a minute, rising as history is
+  re-billed each turn; a mini model about US$0.015.
+- Gemini Live: cheapest (about US$0.02 a minute audio in plus out), ephemeral tokens; its free tier
+  may train on prompts, so only the paid tier is acceptable under the PII rule.
+- Deepgram Voice Agent (about US$0.05 to 0.075) and ElevenLabs agents (about US$0.08 plus LLM):
+  managed, higher cost, less control over the plan.
+- LiveKit Agents: a transport that lets our own chain drive a cascaded stack; most work, most control.
+
+**Recommendation.** Keep the free path as the default. If the owner wants a paid one, build
+the OpenAI Realtime adapter first behind `VoiceProvider` and run the planned two-day spike (time to
+first audio under 1 s, follow-up quality, Indian-accent recognition, measured cost per 30 minutes).
+`VOICE_ENABLED` stays off until the owner supplies a key and a ceiling.
