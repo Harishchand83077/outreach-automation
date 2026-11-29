@@ -31,6 +31,8 @@ function Loading({ failed, data, what }) {
 export default function Operations({ onError, onToast }) {
   const worker = useLoad("/admin/worker", onError);
   const alerts = useLoad("/admin/alerts", onError);
+  // What the system closed because its cause cleared (ADR-098): a history, not a to-do list.
+  const closed = useLoad("/admin/alerts?resolved=true&limit=10", onError);
   const dead = useLoad("/admin/dead-jobs", onError);
   const lessons = useLoad("/admin/lessons", onError);
   const [busy, setBusy] = useState(false);
@@ -115,7 +117,9 @@ export default function Operations({ onError, onToast }) {
         <p className="hint">
           One hour&apos;s cool-down per kind, and acknowledging re-arms it. A
           mailbox id is part of the kind, so the first mailbox paused does not
-          silence every other one.
+          silence every other one. An alert closes by itself when its cause
+          clears (a renewed Gmail connection, a worker task cycling again), and
+          then moves to the history below.
         </p>
         <Loading {...alerts} what="the alerts" />
         {alerts.data ? (
@@ -175,6 +179,30 @@ export default function Operations({ onError, onToast }) {
           )
         ) : null}
       </section>
+
+      {closed.data?.alerts?.length ? (
+        <section className="card">
+          <h2>Closed by themselves</h2>
+          <p className="hint">
+            These cleared on their own. They are kept as a record, not a task.
+          </p>
+          <ul className="list">
+            {closed.data.alerts.map((row) => (
+              <li key={row.id} className="list-row">
+                <div>
+                  <strong>{row.kind}</strong>{" "}
+                  <span className="badge">{row.severity}</span>
+                  <div>{row.message}</div>
+                  <p className="hint">
+                    {row.resolved_reason} Closed{" "}
+                    {new Date(row.resolved_at).toLocaleString()}.
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="card">
         <h2>What reviewers keep changing</h2>

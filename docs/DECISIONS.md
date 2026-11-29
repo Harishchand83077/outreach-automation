@@ -5560,6 +5560,29 @@ reuses `domain.booking.why_it_books_nothing`, so Setup and the worker cannot dis
 slices are in `docs/plans/setup-control-tower.md`. Alert auto-resolution (a migration) is its own
 `needs-human` slice.
 
+## ADR-098 — Alerts close themselves when their cause clears
+
+**Context.** `alerts` had `acked_at` and nothing else. A condition that cleared stayed "open" until a
+person acknowledged every row, so Operations showed "50 new" with stalled-worker alerts from October
+and eleven critical "Gmail connection has expired" rows, and Setup could not use alerts as evidence.
+
+**Decision.** Two nullable columns, `resolved_at` and `resolved_reason` (migration `b27e4d9c1a63`,
+additive, nothing backfilled). One writer, `ops.resolve_alerts(org_id, prefix, reason, keep)`, closes
+every still-open alert of a kind family whose cause the system can see has cleared:
+- the hourly grant-expiry sweep closes a mailbox's `mailbox_grant_expiring:{id}:*` alerts when its
+  grant is healthy again (a renewed connection);
+- the worker heartbeat closes `worker_task_stalled` when nothing is stalled and
+  `worker_task_failing:*` for tasks no longer failing (`keep` names those still failing).
+A person acknowledging an alert is a different act with its own columns. A resolved alert does not
+suppress a recurrence (the cool-down ignores it), and rows are never deleted. `GET /admin/alerts`
+hides resolved rows (`resolved=true` returns the history), `GET /admin/needs-attention` gains
+`critical_alerts` (open, critical, unacknowledged, unresolved) for the header, and Setup counts only
+unresolved alerts. Legacy rows from before the column are closed retroactively the first time their
+sweep finds the cause gone; kinds with no resolver yet stay open until acknowledged.
+
+**Consequences.** `needs-human`: it changes stored data. Rollback: `alembic downgrade a15d3c7e9b20`
+(drops both columns; the next sweep re-derives what to close). Not run against production by this PR.
+
 ## ADR-099 — The Overview opens on one next best action
 
 **Decision.** A ranked deck above the Overview: one card at a time, most urgent first (reconnect a

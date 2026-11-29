@@ -402,7 +402,7 @@ class TestMailbox:
 class TestAdmin:
     async def test_needs_attention_counts_what_a_person_must_look_at(self, api, owner):
         body = api.get("/api/v1/admin/needs-attention", headers=owner).json()
-        assert set(body) == {"unknown_sends", "dead_jobs", "paused_mailboxes"}
+        assert set(body) == {"unknown_sends", "dead_jobs", "paused_mailboxes", "critical_alerts"}
 
     async def test_dead_jobs_are_listed(self, db, api, owner, org):
         db.add(

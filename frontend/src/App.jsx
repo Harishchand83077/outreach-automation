@@ -664,6 +664,18 @@ function Dashboard({ session }) {
               )}
             </>
           ) : null}
+          {/* Critical alerts nobody has acknowledged and the system has not closed (ADR-098). They
+              close themselves when their cause clears, so this is a count of what is still wrong. */}
+          {attention?.critical_alerts > 0 ? (
+            <Link
+              to="/operations"
+              className="badge"
+              data-tone="bad"
+              title="Critical alerts that are still open. They close themselves when the cause clears."
+            >
+              {attention.critical_alerts} critical
+            </Link>
+          ) : null}
           {sendMode ? (
             <Link
               to="/settings"

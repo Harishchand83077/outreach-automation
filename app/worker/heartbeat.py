@@ -109,11 +109,30 @@ class Heartbeat(WorkerTask):
             for name, task in self.ctx.health.tasks.items()
             if task.consecutive_failures >= ALERT_AFTER_FAILURES
         }
-        if not stalled and not failing:
-            return
-
         try:
             async with self.ctx.session_factory() as session, session.begin():
+                # **Close what has cleared** (ADR-098). A task that is cycling again no longer
+                # warrants the alert raised while it was stalled, and the old rows otherwise stay
+                # open for ever -- which is how a stalled-worker alert from October was still
+                # counting as new in November.
+                if not stalled:
+                    await ops.resolve_alerts(
+                        session,
+                        org_id=None,
+                        prefix="worker_task_stalled",
+                        reason="Worker tasks are completing cycles again.",
+                        now=now,
+                    )
+                await ops.resolve_alerts(
+                    session,
+                    org_id=None,
+                    prefix="worker_task_failing:",
+                    keep=[f"worker_task_failing:{name}" for name in failing],
+                    reason="The task is no longer failing.",
+                    now=now,
+                )
+                if not stalled and not failing:
+                    return
                 if stalled:
                     await raise_alert(
                         session,
