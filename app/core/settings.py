@@ -269,6 +269,18 @@ class Settings(BaseSettings):
     PAID_LLM_ENABLED: bool = False
     PAID_LLM_DAILY_USD_CAP: float = 0.0
 
+    # === Interview Room voice (ADR-102) ===
+    #: Off by default. Voice is a paid resource (hard rule 5), so turning it on is the owner's act.
+    #: The text mock needs none of this and runs on the free-first chain.
+    VOICE_ENABLED: bool = False
+    #: Names an adapter in `app/services/voice`; empty means none is configured.
+    VOICE_PROVIDER: str = ""
+    VOICE_API_KEY: str = ""
+    #: Ceilings enforced in code before a session is minted, not by the provider's dashboard.
+    VOICE_DAILY_MINUTES: int = 60
+    VOICE_SESSION_MAX_MIN: int = 45
+    VOICE_MONTHLY_USD_CAP: float = 30.0
+
     # === Research (Phase 3) ===
     TAVILY_API_KEY: str = ""
     TAVILY_MONTHLY_CREDIT_BUDGET: int = 1000
@@ -313,7 +325,14 @@ class Settings(BaseSettings):
     # value meaning "off" is the safe reading. For retention it is not: `RETENTION_ENABLED=`
     # would quietly stop the system forgetting anything, which is the kind of silent failure
     # this project refuses elsewhere. An empty value there fails startup instead.
-    @field_validator("AUTO_APPROVE", "SMTP_USE_TLS", "PAID_LLM_ENABLED", "BCC_SELF", mode="before")
+    @field_validator(
+        "AUTO_APPROVE",
+        "SMTP_USE_TLS",
+        "PAID_LLM_ENABLED",
+        "VOICE_ENABLED",
+        "BCC_SELF",
+        mode="before",
+    )
     @classmethod
     def _tolerate_empty_bool(cls, v: object) -> object:
         """An unset-but-present flag (`AUTO_APPROVE=`) means off, not a validation error."""

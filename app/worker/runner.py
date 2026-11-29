@@ -51,6 +51,8 @@ CONCURRENCY: dict[str, int] = {
     # renderings of a long resume at once is the only concurrency in this table that could
     # matter to Postgres sitting next to it.
     JobKind.RENDER_RESUME_PDF: 1,
+    JobKind.BUILD_PREP_PACK: 1,
+    JobKind.SCORE_SESSION: 1,
 }
 
 IDLE_WAIT = timedelta(seconds=10)

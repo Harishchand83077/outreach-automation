@@ -50,6 +50,7 @@ import JobHunt from "./JobHunt";
 import Landing from "./Landing";
 import Leads from "./Leads";
 import NewCampaign from "./NewCampaign";
+import Interviews from "./Interviews";
 import Opportunities from "./Opportunities";
 import Operations from "./Operations";
 import Overview from "./Overview";
@@ -169,6 +170,7 @@ const ROUTES = [
   { path: "/campaigns/new", id: "new" },
   { path: "/opportunities", id: "opportunities" },
   { path: "/opportunities/:opportunityId", id: "opportunities" },
+  { path: "/interviews", id: "interviews" },
   { path: "/today", id: "today" },
   { path: "/campaigns/:campaignId", id: "campaign", scoped: true },
   { path: "/signals", id: "signals" },
@@ -413,6 +415,7 @@ function Dashboard({ session }) {
       to: "/job-hunt",
     },
     { id: "opportunities", label: "Opportunities", icon: Icons.leads, to: "/opportunities" },
+    { id: "interviews", label: "Interviews", icon: Icons.briefcase, to: "/interviews" },
     { id: "today", label: "Today", icon: Icons.review, to: "/today" },
     ...(mayAdminister
       ? [
@@ -812,6 +815,8 @@ function Dashboard({ session }) {
                 <Platform onError={handle} />
               ) : view === "opportunities" ? (
                 <Opportunities />
+              ) : view === "interviews" ? (
+                <Interviews onToast={toast} />
               ) : view === "today" ? (
                 <Today />
               ) : null

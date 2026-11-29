@@ -5616,3 +5616,47 @@ those carrying a cited claim are highlighted and selecting one shows the source.
 sentence unsupported** (a greeting is not a claim) and says plainly when a citation resolves to
 nothing. Matching is by normalised text and ignores very short claims. It never edits or approves
 anything: approval stays an explicit press (ADR-091).
+
+
+## ADR-102 — The Interview Room: a text-first mock interviewer, scored by quotes code checks
+
+**Decision.** Add an Interview Room: an interview record, a cited prep pack, a mock interview run
+in text on the free-first chain, a scorer that reads the transcript, and drills from the report.
+Voice is a thin adapter on top (`app/services/voice`, `VoiceProvider`) that is **off by default and
+has no real provider implemented**. The plan is `docs/Arkvane - Interview Prep Voice Agent Plan.md`.
+
+**Why this shape.** "A model proposes, deterministic code verifies, a person approves", applied
+to interview practice. In code, in `domain/interview.py`: a pack line with no source is dropped; a
+score exists only with a quote that is found in what the *candidate* said; a suggested rewrite may
+lean only on confirmed facts and may state only numbers found in them or in the candidate's own
+words; delivery numbers (pace, fillers, pauses) are computed, not judged; the *app* chooses the
+next probe and when to move on, so a model cannot extend or skip an item; and nothing about an
+interviewer's protected attributes is stored. Playbooks (four role families, written anchors for
+1/3/5) are versioned in code and named in every report.
+
+**What it amends.**
+- **ADR-086 ("no in-app agents")** gets one narrow exception: a conversational model whose only
+  tools are `next_item` and `log_observation`, neither of which can write outside its own session
+  or reach anything that sends. The model only *phrases* a question the app already chose, and
+  falls back to the app's own wording if it fails. A structural test fixes the tool list.
+- **Hard rule 5 (never spend money)** is untouched by this change: no paid resource is created or
+  called. Voice stays behind `VOICE_ENABLED=false` and caps (`check_caps`, enforced before a
+  session is minted: per session, per day, per month). Choosing and funding a provider is the
+  owner's act, after a measured spike (time to first audio, follow-ups, accent, cost per 30 min).
+
+**What it does not do.** It never fetches LinkedIn or any site (`profile_url` is stored, never
+fetched; interviewer text is pasted; a test asserts the interview code imports no fetcher). It
+sends and approves nothing and imports nothing that can (structural test). The model's judgement
+of technical correctness is labelled "model-judged, verify". It never predicts an offer or judges
+accent or appearance.
+
+**Data.** Eight additive tables (`interviews`, `interviewers`, `prep_packs`, `experience_reports`,
+`mock_sessions`, `mock_turns`, `rubric_scores`, `practice_items`); migration `c38f5a1e7d92`,
+rollback `alembic downgrade b27e4d9c1a63`. `interviews.status` has one writer
+(`app/db/interview.py`). A `rubric_scores` row cannot exist without quotes (a CHECK enforces it).
+Transcripts are text only; audio is never stored. Three job kinds were planned; two exist
+(`build_prep_pack`, which also writes missing interviewer cards, and `score_session`).
+
+**Left for later slices.** The `/prep` dashboard page and Interview Room screen, the two read-only
+MCP tools, booking/status triggers and warm-up tasks, interviewer web research beyond pasted text,
+and the voice provider itself.
