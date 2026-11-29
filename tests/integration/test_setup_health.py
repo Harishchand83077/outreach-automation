@@ -11,6 +11,8 @@ from app.db.models import Alert, Campaign, Job, Mailbox, Org
 from app.db.repo import OrgContext
 from app.services import setup_health
 
+from .test_api_settings import api, keypair, member, owner  # noqa: F401
+
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 
@@ -109,3 +111,37 @@ class TestTheTruth:
         db.add(Job(org_id=other.id, kind="draft_lead", status="dead", attempts=5, last_error="x"))
         await db.commit()
         assert step(await setup_health.collect(db, _ctx(org)), "pipeline")["problems"] == []
+
+
+class TestTheRoutes:
+    async def test_health_is_a_plain_read_with_every_step(self, api, owner):
+        body = api.get("/api/v1/setup/health", headers=owner).json()
+
+        assert {one["id"] for one in body["steps"]} >= {
+            "mailbox",
+            "worker",
+            "pipeline",
+            "booking",
+            "resume",
+            "extension",
+        }
+        assert all(one["state"] in setup_health.STATES for one in body["steps"])
+
+    async def test_the_send_forecast_answers_from_the_campaign_settings(self, api, owner, campaign):
+        response = api.get(f"/api/v1/setup/send-forecast?campaign_id={campaign.id}", headers=owner)
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert len(body["days"]) == 7
+        assert body["would_send_at"] is not None
+        assert "send_mode" not in body  # the mode is never decided here
+
+    async def test_another_workspaces_campaign_is_not_found(self, api, owner, db):
+        other = Org(name=f"Other {uuid.uuid4().hex[:6]}")
+        db.add(other)
+        await db.flush()
+        foreign = Campaign(org_id=other.id, name="theirs", persona={})
+        db.add(foreign)
+        await db.commit()
+        response = api.get(f"/api/v1/setup/send-forecast?campaign_id={foreign.id}", headers=owner)
+        assert response.status_code == 404

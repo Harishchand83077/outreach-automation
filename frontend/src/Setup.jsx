@@ -21,6 +21,7 @@ import { motion } from "framer-motion";
 
 import Constellation from "./Constellation";
 import { Link } from "./router";
+import SendSimulator from "./SendSimulator";
 import {
   GOALS,
   UNLOCKS,
@@ -196,7 +197,7 @@ function StepDrawer({ step, onClose, onCheck, checking }) {
   );
 }
 
-export default function Setup({ onError }) {
+export default function Setup({ campaign, onError }) {
   // Eight of our own reads, and no provider is called by any of them.
   const mailboxes = useLoad("/mailboxes", onError);
   const sending = useLoad("/admin/sending-config", onError);
@@ -359,6 +360,14 @@ export default function Setup({ onError }) {
           />
         </>
       )}
+
+      {campaign ? (
+        <SendSimulator
+          campaignId={campaign.id}
+          sendMode={sending.data?.send_mode}
+          onError={onError}
+        />
+      ) : null}
 
       {allClear ? (
         <section className="card mission-log">
