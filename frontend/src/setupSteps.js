@@ -297,3 +297,85 @@ export function nextStepFor(screen, sources) {
   const steps = buildSteps(sources).filter((s) => ids.includes(s.id));
   return nextStep(steps);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Control-tower helpers (ADR-097, slice 2). Pure, so they are tested; Setup.jsx only draws them.
+
+/**
+ * How a step should look, from what we know about it.
+ * `verified` has real evidence it works; `configured` is set up but unproven; `attention` has a
+ * problem open against it; `off` is not set up; `unknown` could not be read.
+ */
+export function visualState(step) {
+  if (step.state === "attention") return "attention";
+  if (step.state === "unknown") return "unknown";
+  if (step.state === "todo") return "off";
+  return step.truth === "verified" ? "verified" : "configured";
+}
+
+/** Which steps belong to each goal. "both" is everything. */
+const OUTREACH = [
+  "mailbox",
+  "send-mode",
+  "worker",
+  "pipeline",
+  "booking",
+  "contact-key",
+  "search-key",
+  "connector",
+];
+const JOB = [
+  "mailbox",
+  "send-mode",
+  "worker",
+  "pipeline",
+  "resume",
+  "facts",
+  "boards",
+  "threshold",
+  "basics",
+  "connections",
+  "extension",
+  "contact-key",
+  "connector",
+];
+
+export const GOALS = [
+  { id: "both", label: "Both" },
+  { id: "outreach", label: "Outreach" },
+  { id: "job", label: "Job switch" },
+];
+
+export function stepsForGoal(steps, goal) {
+  const ids = goal === "outreach" ? OUTREACH : goal === "job" ? JOB : null;
+  return ids ? steps.filter((step) => ids.includes(step.id)) : steps;
+}
+
+/** What each step powers, in the words of the screens it lights up. A static map, on purpose. */
+export const UNLOCKS = {
+  mailbox: ["Sending", "Inbox", "Review queue"],
+  "send-mode": ["Sending"],
+  worker: ["Research", "Drafting", "Scoring"],
+  pipeline: ["Drafting", "Review queue"],
+  booking: ["Reply workflow", "Meetings booked"],
+  "contact-key": ["Find a recruiter", "Automatic lookup"],
+  "search-key": ["Research"],
+  facts: ["Fit scores", "Form answers"],
+  resume: ["Facts", "Tailored resume"],
+  boards: ["Shortlist", "Signals"],
+  threshold: ["Shortlist"],
+  basics: ["Form answers"],
+  connections: ["Referrals"],
+  extension: ["Save a job", "Form suggestions"],
+  connector: ["Your own Claude"],
+};
+
+/** How many of these steps have real evidence they work, out of how many are set up at all. */
+export function readiness(steps) {
+  const shown = steps.filter((step) => step.state !== "unknown");
+  return {
+    verified: shown.filter((step) => visualState(step) === "verified").length,
+    total: shown.length,
+    broken: shown.filter((step) => visualState(step) === "attention").length,
+  };
+}

@@ -472,6 +472,36 @@ function Dashboard({ session }) {
       run: () => navigate(`/campaigns/${row.id}`),
     })),
     {
+      id: "action:verify-setup",
+      group: "Actions",
+      label: "Verify setup",
+      icon: Icons.check,
+      // Left as a note for the Setup screen, which consumes it once it mounts. It re-reads our own
+      // stored state and calls no provider.
+      run: () => {
+        try {
+          window.sessionStorage.setItem("setup:action", "verify");
+        } catch {
+          /* no storage: the screen just opens */
+        }
+        navigate("/setup");
+      },
+    },
+    {
+      id: "action:next-setup",
+      group: "Actions",
+      label: "Go to the next unfinished setup step",
+      icon: Icons.check,
+      run: () => {
+        try {
+          window.sessionStorage.setItem("setup:next", "1");
+        } catch {
+          /* no storage: the screen just opens */
+        }
+        navigate("/setup");
+      },
+    },
+    {
       id: "action:new",
       group: "Actions",
       label: "New campaign",

@@ -901,3 +901,219 @@ table tbody tr:hover {
 .opp-card {
   cursor: pointer;
 }
+
+/* ------------------------------------------------------------------ setup control tower (ADR-097) */
+
+.setup-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.setup-controls .segmented {
+  margin-bottom: 0;
+}
+.setup-lens {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.setup-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.mission-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mission-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.constellation-card {
+  padding: var(--space-4);
+}
+.constellation {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  min-height: 420px;
+  border-radius: var(--radius-lg);
+  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%);
+  overflow: hidden;
+}
+.constellation-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.constellation-link {
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+}
+.constellation-link[data-state="verified"] {
+  stroke: var(--success);
+  filter: drop-shadow(0 0 4px var(--success));
+}
+.constellation-link[data-state="configured"] {
+  stroke: var(--accent);
+}
+.constellation-link[data-state="attention"] {
+  stroke: var(--warning);
+}
+.constellation-link[data-state="off"],
+.constellation-link[data-state="unknown"] {
+  stroke-dasharray: 3 4;
+  opacity: 0.55;
+}
+
+.constellation-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 96px;
+  height: 96px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+}
+.constellation-core svg {
+  position: absolute;
+  inset: 0;
+}
+.core-track {
+  fill: color-mix(in srgb, var(--surface) 80%, transparent);
+  stroke: var(--surface-3);
+  stroke-width: 5;
+}
+.core-arc {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px var(--success));
+}
+.constellation-core[data-broken="true"] .core-arc {
+  stroke: var(--warning);
+  filter: drop-shadow(0 0 6px var(--warning));
+}
+.core-text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+.core-text b {
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+}
+.core-text small {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.constellation-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 210px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow var(--normal) var(--ease), border-color var(--normal) var(--ease);
+}
+.constellation-node:hover,
+.constellation-node:focus-visible,
+.constellation-node[data-selected="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 10px 28px -12px var(--accent);
+}
+.node-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+}
+.node-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.node-label strong {
+  font-size: var(--text-sm);
+  line-height: 1.2;
+}
+.node-label small {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+.constellation-node[data-state="verified"] .node-dot {
+  background: var(--success);
+  border-color: var(--success);
+  box-shadow: 0 0 12px var(--success);
+}
+.constellation-node[data-state="configured"] .node-dot {
+  border-color: var(--accent);
+}
+.constellation-node[data-state="attention"] {
+  border-color: var(--warning);
+}
+.constellation-node[data-state="attention"] .node-dot {
+  background: var(--warning);
+  border-color: var(--warning);
+  animation: node-pulse 1.8s ease-in-out infinite;
+}
+.constellation-node[data-state="off"] {
+  opacity: 0.62;
+  border-style: dashed;
+}
+.constellation-node[data-state="unknown"] .node-dot {
+  border-style: dotted;
+}
+@keyframes node-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--warning) 60%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+@media (max-width: 760px) {
+  .constellation {
+    aspect-ratio: auto;
+    min-height: 560px;
+  }
+  .constellation-node {
+    max-width: 150px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .constellation-node[data-state="attention"] .node-dot {
+    animation: none;
+  }
+}

@@ -19,6 +19,7 @@ import Leads from "./Leads";
 import Opportunities from "./Opportunities";
 import People from "./People";
 import Review from "./Review";
+import Setup from "./Setup";
 import Shortlist from "./Shortlist";
 import Today from "./Today";
 
@@ -45,6 +46,9 @@ describe("screens render", () => {
   });
   it("Inbox", () => {
     expect(() => renderToString(<Inbox onError={noop} onToast={noop} />)).not.toThrow();
+  });
+  it("Setup, as a list and as a map", () => {
+    expect(renderToString(<Setup onError={noop} />)).toContain("Setup");
   });
   it("Review", () => {
     expect(() =>
