@@ -41,6 +41,11 @@ function overlay(step, entry) {
       detail: problems.join(" "),
       verifiedAt: entry.verified_at,
       truth: entry.state,
+      // When the problem lives somewhere more specific than this step's own screen (the campaign
+      // whose booking link is wrong), go there. Only an in-app path is ever followed.
+      ...(typeof entry.fix_to === "string" && entry.fix_to.startsWith("/")
+        ? { to: entry.fix_to, action: "Fix it" }
+        : {}),
     };
   }
   return { ...step, verifiedAt: entry.verified_at, truth: entry.state };

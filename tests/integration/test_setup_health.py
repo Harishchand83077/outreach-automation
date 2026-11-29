@@ -73,18 +73,19 @@ class TestTheTruth:
 
     async def test_a_campaign_booking_link_that_books_nothing_is_named(self, db, org):
         # A link that opens the reader's own calendar is one `why_it_books_nothing` refuses.
-        db.add(
-            Campaign(
-                org_id=org.id,
-                name="job switching",
-                persona={"booking_url": "https://calendar.google.com/calendar/u/0/r"},
-            )
+        campaign = Campaign(
+            org_id=org.id,
+            name="job switching",
+            persona={"booking_url": "https://calendar.google.com/calendar/u/0/r"},
         )
+        db.add(campaign)
         await db.commit()
 
-        problems = step(await setup_health.collect(db, _ctx(org)), "booking")["problems"]
+        booking = step(await setup_health.collect(db, _ctx(org)), "booking")
 
-        assert problems and "job switching" in problems[0]
+        assert booking["problems"] and "job switching" in booking["problems"][0]
+        # Where the fix lives: the campaign whose link is wrong, as an in-app path.
+        assert booking["fix_to"] == f"/campaigns/{campaign.id}"
 
     async def test_dead_jobs_surface_on_the_pipeline_step(self, db, org):
         db.add(

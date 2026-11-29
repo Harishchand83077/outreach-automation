@@ -252,6 +252,61 @@ function ExperimentPanel({ campaignId, mayAdminister, onError, onToast }) {
   );
 }
 
+/**
+ * The link emails use for booking a meeting (ADR-097). It lives in the sender persona, which the
+ * rest of this screen only displays, so a wrong one could be seen and never fixed here.
+ *
+ * Saved on a press, through the same validated `PATCH /campaigns/{id}` as every other change: the
+ * server refuses a link that opens the reader's own calendar and refuses the inbound booking
+ * webhook (a secret that books nothing), and says why. The rest of the persona is sent back
+ * unchanged, so editing this field cannot reset another.
+ */
+export function BookingLink({ campaignId, persona, onSaved, onError, onToast }) {
+  const current = persona?.booking_url || "";
+  const [value, setValue] = useState(current);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setValue(current), [current]);
+  const dirty = value.trim() !== current;
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await patchJson(`/campaigns/${campaignId}`, {
+        json: { persona: { ...persona, booking_url: value.trim() || null } },
+      });
+      onToast?.("Booking link saved. It applies to drafts written from now on.");
+      onSaved?.();
+    } catch (err) {
+      onError?.(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2 className="section-title">Booking link</h2>
+      <p className="muted">
+        The scheduling page emails point to (your Cal.com or Calendly link). It must be a public
+        page that shows your availability: not your calendar, and never the inbound booking
+        webhook, which is a secret.
+      </p>
+      <div className="row">
+        <input
+          type="url"
+          aria-label="Booking link"
+          placeholder="https://cal.com/your-name/intro"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <button type="button" className="btn" disabled={!dirty || busy} onClick={save}>
+          Save
+        </button>
+      </div>
+    </>
+  );
+}
+
 export default function CampaignScreen({
   campaign,
   mayAdminister,
@@ -991,6 +1046,14 @@ export default function CampaignScreen({
         </strong>
         , so a link to the document is usually the better opening.
       </p>
+
+      <BookingLink
+        campaignId={campaign.id}
+        persona={persona}
+        onSaved={() => getJson(`/campaigns/${campaign.id}`).then(setDetail).catch(onError)}
+        onError={onError}
+        onToast={onToast}
+      />
 
       <h2 className="section-title">Sender persona</h2>
       <p className="muted">

@@ -76,6 +76,9 @@ class Probe:
     configured: bool | None
     verified_at: datetime | None = None
     problems: tuple[str, ...] = field(default_factory=tuple)
+    #: Where the fix lives, when it is somewhere more specific than the step's own screen: the
+    #: campaign whose booking link is wrong, say. A dashboard path, never a URL from outside.
+    fix_to: str | None = None
 
 
 def derive(probe: Probe, *, now: datetime | None = None) -> dict[str, Any]:
@@ -97,6 +100,7 @@ def derive(probe: Probe, *, now: datetime | None = None) -> dict[str, Any]:
         "configured": probe.configured,
         "verified_at": probe.verified_at.isoformat() if probe.verified_at else None,
         "problems": [text[:MAX_TEXT] for text in probe.problems],
+        "fix_to": probe.fix_to,
     }
 
 
@@ -198,19 +202,25 @@ async def collect(
         )
     )
     link_problems: list[str] = []
-    for name, persona in (
-        await session.execute(select(Campaign.name, Campaign.persona).where(Campaign.org_id == org))
+    link_fix: str | None = None
+    for campaign_id, name, persona in (
+        await session.execute(
+            select(Campaign.id, Campaign.name, Campaign.persona).where(Campaign.org_id == org)
+        )
     ).all():
         url = (persona or {}).get("booking_url")
         reason = why_it_books_nothing(str(url)) if url else None
         if reason:
             link_problems.append(f"Campaign {name}: {reason}")
+            # The first offending campaign is where to go; a workspace-relative path only.
+            link_fix = link_fix or f"/campaigns/{campaign_id}"
     probes.append(
         Probe(
             "booking",
             configured=hook is not None,
             verified_at=hook.last_used_at if hook is not None else None,
             problems=tuple(link_problems),
+            fix_to=link_fix,
         )
     )
 

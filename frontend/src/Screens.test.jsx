@@ -14,6 +14,7 @@ vi.mock("./api", () => ({
 }));
 
 import EvidenceLens from "./EvidenceLens";
+import { BookingLink } from "./Campaign";
 import Fuel from "./Fuel";
 import Inbox from "./Inbox";
 import JobHunt from "./JobHunt";
@@ -91,6 +92,18 @@ describe("screens render", () => {
     expect(html).toContain("lens-sentence");
     expect(html).toContain("1 sentence cite one");
     expect(renderToString(<EvidenceLens body="Hi." claims={[]} />)).toBe("");
+  });
+  it("BookingLink shows the current link and explains what it must not be", () => {
+    const html = renderToString(
+      <BookingLink
+        campaignId="c1"
+        persona={{ booking_url: "https://cal.com/x/intro" }}
+        onError={noop}
+        onToast={noop}
+      />,
+    );
+    expect(html).toContain("https://cal.com/x/intro");
+    expect(html).toContain("never the inbound booking");
   });
   it("Review", () => {
     expect(() =>
