@@ -421,8 +421,37 @@ class TestAdmin:
         assert any(job["last_error"] == "gave up" for job in body["jobs"])
 
     async def test_usage_is_scoped_to_the_org(self, api, stranger):
+        """Usage counts are this org's. Entries configured with a cap are listed at zero (a full
+        tank, from the deployment's own chain), but nobody else's calls appear in them."""
         body = api.get("/api/v1/admin/usage", headers=stranger).json()
-        assert body["today"] == []
+        assert all(row["requests"] == 0 and row["tokens"] == 0 for row in body["today"])
+
+    async def test_each_entry_carries_a_fuel_gauge_from_its_own_cap(self, api, owner, db, org):
+        from app.db.models import LlmUsage
+
+        db.add(
+            LlmUsage(
+                org_id=org.id,
+                entry_name="gauge-test",
+                task="draft",
+                outcome="success",
+                tokens_in=300,
+                tokens_out=200,
+            )
+        )
+        await db.commit()
+
+        body = api.get("/api/v1/admin/usage", headers=owner).json()
+        row = next(one for one in body["today"] if one["entry"] == "gauge-test")
+
+        assert row["tokens"] == 500
+        # Not in the deployment's chain, so no cap is known: counts, and no invented ceiling.
+        assert row["cap"] is None and row["fraction_used"] is None
+        assert 0 <= body["resets_in_hours"] <= 24
+        for one in body["today"]:
+            if one["cap"]:
+                assert 0 <= one["fraction_used"] <= 1
+                assert one["remaining"] == max(one["cap"] - one["used"], 0)
 
     async def test_admin_views_need_a_token(self, api):
         assert api.get("/api/v1/admin/usage").status_code == 401
