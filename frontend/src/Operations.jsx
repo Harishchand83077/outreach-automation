@@ -32,7 +32,7 @@ export default function Operations({ onError, onToast }) {
   const worker = useLoad("/admin/worker", onError);
   const alerts = useLoad("/admin/alerts", onError);
   // What the system closed because its cause cleared (ADR-098): a history, not a to-do list.
-  const closed = useLoad("/admin/alerts?resolved=true&limit=10", onError);
+  const closed = useLoad("/admin/alerts?resolved=true&limit=50", onError);
   const dead = useLoad("/admin/dead-jobs", onError);
   const lessons = useLoad("/admin/lessons", onError);
   const [busy, setBusy] = useState(false);
@@ -187,15 +187,26 @@ export default function Operations({ onError, onToast }) {
             These cleared on their own. They are kept as a record, not a task.
           </p>
           <ul className="list">
-            {closed.data.alerts.map((row) => (
-              <li key={row.id} className="list-row">
+            {/* One row per kind, with how many times it was raised: the same condition raised
+                ten times over a month is one story, not ten rows. */}
+            {Object.values(
+              closed.data.alerts.reduce((groups, row) => {
+                const group = groups[row.kind] ?? { latest: row, count: 0 };
+                group.count += 1;
+                if (row.resolved_at > group.latest.resolved_at) group.latest = row;
+                groups[row.kind] = group;
+                return groups;
+              }, {}),
+            ).map(({ latest, count }) => (
+              <li key={latest.kind} className="list-row">
                 <div>
-                  <strong>{row.kind}</strong>{" "}
-                  <span className="badge">{row.severity}</span>
-                  <div>{row.message}</div>
+                  <strong>{latest.kind}</strong>{" "}
+                  <span className="badge">{latest.severity}</span>
+                  {count > 1 ? <span className="badge">{count} times</span> : null}
+                  <div>{latest.message}</div>
                   <p className="hint">
-                    {row.resolved_reason} Closed{" "}
-                    {new Date(row.resolved_at).toLocaleString()}.
+                    {latest.resolved_reason} Closed{" "}
+                    {new Date(latest.resolved_at).toLocaleString()}.
                   </p>
                 </div>
               </li>
