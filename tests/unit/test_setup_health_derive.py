@@ -47,6 +47,11 @@ class TestDerive:
     def test_a_problem_on_something_never_set_up_still_needs_attention(self):
         assert state(configured=False, problems=("a campaign link is the webhook",)) == "attention"
 
+    def test_the_fix_location_travels_with_the_step(self):
+        out = derive(Probe("x", configured=True, problems=("p",), fix_to="/campaigns/abc"), now=NOW)
+        assert out["fix_to"] == "/campaigns/abc"
+        assert derive(Probe("x", configured=True), now=NOW)["fix_to"] is None
+
     def test_problem_text_is_trimmed(self):
         out = derive(Probe("x", configured=True, problems=("a" * 500,)), now=NOW)
         assert len(out["problems"][0]) == 200

@@ -172,6 +172,19 @@ describe("the truth model (ADR-097)", () => {
     expect(mailbox.detail).toContain("expired");
   });
 
+  it("sends you to where the fix lives, but only ever to a path inside the app", () => {
+    const mk = (fix_to) => ({
+      ...EMPTY,
+      health: healthy([{ id: "booking", state: "attention", problems: ["bad link"], fix_to }]),
+    });
+    const inApp = step(buildSteps(mk("/campaigns/abc")), "booking");
+    expect(inApp.to).toBe("/campaigns/abc");
+    expect(inApp.action).toBe("Fix it");
+    // An absolute URL from outside is never followed.
+    expect(step(buildSteps(mk("https://evil.example/x")), "booking").to).toBe("/sending");
+    expect(step(buildSteps(mk(null)), "booking").to).toBe("/sending");
+  });
+
   it("a quiet health read never makes a step better than it was", () => {
     const sources = {
       ...EMPTY,
