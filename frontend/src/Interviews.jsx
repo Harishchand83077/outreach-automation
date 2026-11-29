@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { deleteJson, getJson, postJson } from "./api";
 import { Empty, Field, PageHeader, Skeleton, TextArea, useLoad } from "./ui";
+import { createListener, speak, stopSpeaking, voiceSupport } from "./voice";
 
 const ROUND_LABELS = {
   recruiter_screen: "Recruiter screen",
@@ -298,30 +299,62 @@ function ReportView({ sessionId }) {
 }
 
 function MockRoom({ session, opening, onEnded }) {
+  const support = voiceSupport();
   const [turns, setTurns] = useState([{ speaker: "interviewer", text: opening }]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState(null);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [listening, setListening] = useState(false);
   const startedAt = useRef(Date.now());
+  const listener = useRef(null);
   const bottom = useRef(null);
+  const voiceRef = useRef(false);
+  voiceRef.current = voiceOn;
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: "end" });
   }, [turns]);
 
-  async function send(event) {
-    event.preventDefault();
-    const answer = text.trim();
-    if (!answer) return;
+  // Leaving the room must stop the microphone and any speech in progress.
+  useEffect(
+    () => () => {
+      try {
+        listener.current?.stop();
+      } catch {
+        // already stopped
+      }
+      stopSpeaking();
+    },
+    [],
+  );
+
+  async function submit(answer, timing) {
+    const clean = answer.trim();
+    if (!clean) return;
     setBusy(true);
     setError(null);
-    setTurns((t) => [...t, { speaker: "candidate", text: answer }]);
+    setTurns((t) => [...t, { speaker: "candidate", text: clean }]);
     setText("");
     try {
-      const reply = await postJson(`/mock-sessions/${session.id}/turns`, { json: { text: answer } });
+      const reply = await postJson(`/mock-sessions/${session.id}/turns`, {
+        json: {
+          text: clean,
+          start_ms: timing?.startMs ?? null,
+          end_ms: timing?.endMs ?? null,
+          seconds_spoken: timing ? (timing.endMs - timing.startMs) / 1000 : null,
+        },
+      });
       setTurns((t) => [...t, { speaker: "interviewer", text: reply.interviewer_says }]);
       if (reply.done) setDone(true);
+      if (voiceRef.current) {
+        speak(reply.interviewer_says, {
+          onEnd: () => {
+            if (!reply.done && voiceRef.current) listen();
+          },
+        });
+      }
     } catch (e) {
       setError(problem(e));
     } finally {
@@ -329,9 +362,55 @@ function MockRoom({ session, opening, onEnded }) {
     }
   }
 
+  function listen() {
+    stopSpeaking();
+    const made = createListener({
+      origin: startedAt.current,
+      onInterim: setText,
+      onDone: (heard, timing) => {
+        setListening(false);
+        if (heard) submit(heard, timing);
+      },
+      onError: (code) => {
+        setListening(false);
+        if (code === "not-allowed") {
+          setError("The microphone is blocked. Allow it in the address bar, or type your answers.");
+          setVoiceOn(false);
+        } else if (code !== "no-speech" && code !== "aborted") {
+          setError(`Speech recognition stopped (${code}). You can type instead.`);
+        }
+      },
+    });
+    if (!made) return;
+    listener.current = made;
+    try {
+      made.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+    }
+  }
+
+  function toggleVoice() {
+    if (voiceOn) {
+      setVoiceOn(false);
+      try {
+        listener.current?.stop();
+      } catch {
+        // already stopped
+      }
+      stopSpeaking();
+      return;
+    }
+    setVoiceOn(true);
+    voiceRef.current = true;
+    speak(turns[turns.length - 1].text, { onEnd: () => voiceRef.current && listen() });
+  }
+
   async function end() {
     setBusy(true);
     try {
+      stopSpeaking();
       await postJson(`/mock-sessions/${session.id}/end`);
       onEnded(session.id);
     } catch (e) {
@@ -346,6 +425,20 @@ function MockRoom({ session, opening, onEnded }) {
       <h3>
         Practice {label(session.round_type)} <span className="muted">· {session.minutes} min plan</span>
       </h3>
+      {support.listen && support.speak ? (
+        <p>
+          <button type="button" className="secondary" onClick={toggleVoice} aria-pressed={voiceOn}>
+            {voiceOn ? "Switch to typing" : "Talk instead of typing"}
+          </button>{" "}
+          <span className="muted">
+            Free, in your browser. Your speech goes to your browser vendor&apos;s recogniser.
+          </span>
+        </p>
+      ) : (
+        <p className="muted">
+          Voice needs Chrome or Edge. You can type your answers here.
+        </p>
+      )}
       <div role="log" aria-live="polite" style={{ maxHeight: 360, overflowY: "auto" }}>
         {turns.map((t, i) => (
           <p key={`${i}-${t.speaker}`} style={{ margin: "8px 0" }}>
@@ -360,7 +453,17 @@ function MockRoom({ session, opening, onEnded }) {
           Finish and score
         </button>
       ) : (
-        <form onSubmit={send}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit(text, null);
+          }}
+        >
+          {listening ? (
+            <p role="status">
+              Listening… <button type="button" className="secondary" onClick={() => listener.current?.stop()}>Done speaking</button>
+            </p>
+          ) : null}
           <TextArea
             label="Your answer"
             value={text}
@@ -371,6 +474,11 @@ function MockRoom({ session, opening, onEnded }) {
           <button type="submit" disabled={busy || !text.trim()}>
             Send
           </button>{" "}
+          {voiceOn && !listening ? (
+            <button type="button" className="secondary" onClick={listen} disabled={busy}>
+              Speak
+            </button>
+          ) : null}{" "}
           <button type="button" className="secondary" onClick={end} disabled={busy}>
             End early and score ({minutes} min in)
           </button>
