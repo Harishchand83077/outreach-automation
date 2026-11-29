@@ -62,6 +62,13 @@ class JobKind:
     #: (`autopilot_settings.auto_lookup`) and capped it. Named without the word the ADR-041 guard
     #: greps for on purpose; the guard was updated to allow exactly this caller instead.
     PURSUE_POSTING = "pursue_posting"
+    #: Build the cited context pack for one interview, first writing any interviewer card that
+    #: has pasted text and no card yet (ADR-102). One kind rather than two so a card and the pack
+    #: that cites it cannot be computed in an order that leaves the pack stale.
+    BUILD_PREP_PACK = "build_prep_pack"
+    #: Score one finished mock session from its transcript (ADR-102). Its own kind because it is
+    #: the single most expensive free-chain call in the system and must not starve drafting.
+    SCORE_SESSION = "score_session"
 
 
 class QueueFull(Exception):

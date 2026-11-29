@@ -1,0 +1,623 @@
+"""The Interview Room API (ADR-102): interviews, packs, mock sessions, reports, progress.
+
+**Nothing on this router sends mail, approves a draft or changes a send setting**, and it imports
+nothing that can; a structural test asserts both. The only costs it can start are free-chain
+model calls and, when the owner has switched voice on and set caps, a voice session --
+refused here with a sentence when it is off.
+"""
+
+# ruff: noqa: E501 -- user-facing sentences and seed questions are kept whole, unbroken.
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+
+from app.api.deps import CurrentUserDep, SessionDep, SettingsDep
+from app.db import interview as interview_db
+from app.db import queue
+from app.db.models import (
+    ExperienceReport,
+    Interview,
+    Interviewer,
+    MockSession,
+    MockTurn,
+    PracticeItem,
+    RubricScore,
+)
+from app.db.queue import JobKind
+from app.domain.interview import (
+    ROLE_FAMILIES,
+    ROUND_TYPES,
+    IllegalInterviewTransition,
+    InterviewStatus,
+    infer_role_family,
+    playbook_for,
+    sensitive_hit,
+)
+from app.services.interview import pack as pack_service
+from app.services.interview import session as mock
+from app.services.llm.router import build_router
+from app.services.llm.usage import DbUsageStore
+from app.services.voice import check_caps
+
+router = APIRouter(tags=["interviews"])
+
+MAX_NOTES = 8000
+MAX_PASTE = 8000
+
+
+# --------------------------------------------------------------------------- shapes
+
+
+class InterviewIn(BaseModel):
+    company_name: str = Field(min_length=1, max_length=300)
+    role_title: str = Field(min_length=1, max_length=300)
+    role_family: str | None = None
+    round_type: str = "hiring_manager"
+    company_domain: str | None = Field(default=None, max_length=253)
+    scheduled_at: datetime | None = None
+    format: str = "unknown"
+    notes: str | None = Field(default=None, max_length=MAX_NOTES)
+    job_post_id: uuid.UUID | None = None
+    opportunity_id: uuid.UUID | None = None
+    source: str = "manual"
+
+
+class InterviewerIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    title: str | None = Field(default=None, max_length=300)
+    profile_url: str | None = Field(default=None, max_length=2000)
+    pasted_text: str | None = Field(default=None, max_length=MAX_PASTE)
+
+
+class ReportIn(BaseModel):
+    question: str = Field(min_length=5, max_length=600)
+    source_url: str | None = Field(default=None, max_length=2000)
+
+
+class SessionIn(BaseModel):
+    interview_id: uuid.UUID | None = None
+    role_family: str | None = None
+    round_type: str | None = None
+    minutes: int = Field(default=30, ge=10, le=45)
+    persona: str = "neutral"
+    mode: str = "text"
+    pressure: str = "neutral"
+
+
+class TurnIn(BaseModel):
+    text: str = Field(min_length=1, max_length=6000)
+    seconds_spoken: float | None = Field(default=None, ge=0, le=3600)
+
+
+def _iv(row: Interview) -> dict[str, Any]:
+    return {
+        "id": str(row.id),
+        "company_name": row.company_name,
+        "company_domain": row.company_domain,
+        "role_title": row.role_title,
+        "role_family": row.role_family,
+        "round_type": row.round_type,
+        "scheduled_at": row.scheduled_at.isoformat() if row.scheduled_at else None,
+        "format": row.format,
+        "status": row.status,
+        "source": row.source,
+        "job_post_id": str(row.job_post_id) if row.job_post_id else None,
+        "opportunity_id": str(row.opportunity_id) if row.opportunity_id else None,
+        "notes": row.notes,
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+def _person(row: Interviewer) -> dict[str, Any]:
+    return {
+        "id": str(row.id),
+        "name": row.name,
+        "title": row.title,
+        "profile_url": row.profile_url,
+        "identity_status": row.identity_status,
+        "card": row.card,
+        "has_text": bool(row.pasted_text),
+    }
+
+
+def _session(ms: MockSession) -> dict[str, Any]:
+    return {
+        "id": str(ms.id),
+        "interview_id": str(ms.interview_id) if ms.interview_id else None,
+        "role_family": ms.role_family,
+        "round_type": ms.round_type,
+        "mode": ms.mode,
+        "persona": ms.persona,
+        "minutes": ms.minutes,
+        "status": ms.status,
+        "plan": ms.plan,
+        "started_at": ms.started_at.isoformat() if ms.started_at else None,
+        "ended_at": ms.ended_at.isoformat() if ms.ended_at else None,
+        "cost_estimate_usd": ms.cost_estimate_usd,
+        "rubric_version": ms.rubric_version,
+    }
+
+
+async def _iv_or_404(
+    session: SessionDep, user: CurrentUserDep, interview_id: uuid.UUID
+) -> Interview:
+    row = await session.scalar(
+        select(Interview).where(Interview.id == interview_id, Interview.org_id == user.org_id)
+    )
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found.")
+    return row
+
+
+async def _ms_or_404(
+    session: SessionDep, user: CurrentUserDep, session_id: uuid.UUID
+) -> MockSession:
+    row = await session.scalar(
+        select(MockSession).where(MockSession.id == session_id, MockSession.org_id == user.org_id)
+    )
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    return row
+
+
+# --------------------------------------------------------------------------- interviews
+
+
+@router.get("/interviews/options")
+async def options(user: CurrentUserDep) -> dict[str, Any]:
+    """The round types, role families and personas the forms offer, and the rubric in use."""
+    return {
+        "round_types": list(ROUND_TYPES),
+        "role_families": list(ROLE_FAMILIES),
+        "personas": list(mock.PERSONAS),
+        "playbook_version": playbook_for("backend_engineer").version,
+    }
+
+
+@router.post("/interviews", status_code=status.HTTP_201_CREATED)
+async def create_interview(
+    body: InterviewIn, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    if body.round_type not in ROUND_TYPES:
+        raise HTTPException(
+            status_code=422, detail=f"round_type must be one of: {', '.join(ROUND_TYPES)}"
+        )
+    if body.format not in ("video", "phone", "onsite", "unknown"):
+        raise HTTPException(
+            status_code=422, detail="format must be video, phone, onsite or unknown"
+        )
+    if body.source not in ("booking", "application", "email", "manual"):
+        raise HTTPException(status_code=422, detail="unknown source")
+    family = body.role_family or infer_role_family(body.role_title)
+    if family not in ROLE_FAMILIES:
+        raise HTTPException(
+            status_code=422, detail=f"role_family must be one of: {', '.join(ROLE_FAMILIES)}"
+        )
+    row = Interview(
+        org_id=user.org_id,
+        company_name=body.company_name.strip(),
+        company_domain=(body.company_domain or "").strip().lower() or None,
+        role_title=body.role_title.strip(),
+        role_family=family,
+        round_type=body.round_type,
+        scheduled_at=body.scheduled_at,
+        format=body.format,
+        notes=body.notes,
+        job_post_id=body.job_post_id,
+        opportunity_id=body.opportunity_id,
+        source=body.source,
+        status=InterviewStatus.PROPOSED.value,
+    )
+    session.add(row)
+    await session.commit()
+    return _iv(row)
+
+
+@router.get("/interviews")
+async def list_interviews(user: CurrentUserDep, session: SessionDep) -> dict[str, Any]:
+    rows = (
+        await session.scalars(
+            select(Interview)
+            .where(Interview.org_id == user.org_id)
+            .order_by(Interview.scheduled_at.asc().nullslast(), Interview.created_at.desc())
+            .limit(200)
+        )
+    ).all()
+    return {"interviews": [_iv(r) for r in rows]}
+
+
+@router.get("/interviews/{interview_id}")
+async def get_interview(
+    interview_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    row = await _iv_or_404(session, user, interview_id)
+    people = (
+        await session.scalars(
+            select(Interviewer).where(
+                Interviewer.interview_id == row.id,
+                Interviewer.org_id == user.org_id,
+                Interviewer.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    sessions = (
+        await session.scalars(
+            select(MockSession)
+            .where(MockSession.interview_id == row.id, MockSession.org_id == user.org_id)
+            .order_by(MockSession.started_at.desc())
+            .limit(20)
+        )
+    ).all()
+    return {
+        **_iv(row),
+        "interviewers": [_person(p) for p in people],
+        "sessions": [_session(s) for s in sessions],
+    }
+
+
+@router.post("/interviews/{interview_id}/interviewers", status_code=status.HTTP_201_CREATED)
+async def add_interviewer(
+    interview_id: uuid.UUID, body: InterviewerIn, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    iv = await _iv_or_404(session, user, interview_id)
+    if body.profile_url and not body.profile_url.startswith(("http://", "https://")):
+        raise HTTPException(
+            status_code=422,
+            detail="profile_url must be an http(s) link. It is stored, never fetched.",
+        )
+    if body.title and sensitive_hit(body.title):
+        raise HTTPException(
+            status_code=422, detail="Only professional details are kept about an interviewer."
+        )
+    row = Interviewer(
+        org_id=user.org_id,
+        interview_id=iv.id,
+        name=body.name.strip(),
+        title=body.title,
+        profile_url=body.profile_url,
+        pasted_text=body.pasted_text,
+        identity_status="unconfirmed",
+    )
+    session.add(row)
+    await session.commit()
+    return {
+        **_person(row),
+        "note": "Saved. Run prep to build their card from the text you pasted. Nothing is fetched from their profile link.",
+    }
+
+
+@router.delete("/interviewers/{interviewer_id}")
+async def delete_interviewer(
+    interviewer_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    """A real clear, not a flag: the pasted text and the card are removed from the row."""
+    row = await session.scalar(
+        select(Interviewer).where(
+            Interviewer.id == interviewer_id, Interviewer.org_id == user.org_id
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Interviewer not found.")
+    row.pasted_text = None
+    row.card = None
+    row.profile_url = None
+    row.title = None
+    row.name = "(deleted)"
+    row.deleted_at = datetime.now(tz=UTC)
+    await session.commit()
+    return {"deleted": True}
+
+
+@router.post("/interviewers/{interviewer_id}/confirm")
+async def confirm_interviewer(
+    interviewer_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    """Only the user says this is the right person; the app never decides it."""
+    row = await session.scalar(
+        select(Interviewer).where(
+            Interviewer.id == interviewer_id, Interviewer.org_id == user.org_id
+        )
+    )
+    if row is None or row.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Interviewer not found.")
+    row.identity_status = "confirmed"
+    await session.commit()
+    return _person(row)
+
+
+@router.post("/interviews/{interview_id}/reports", status_code=status.HTTP_201_CREATED)
+async def add_report(
+    interview_id: uuid.UUID, body: ReportIn, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    """Paste a question someone reported being asked. Stored as an unverified claim."""
+    iv = await _iv_or_404(session, user, interview_id)
+    if not iv.company_domain:
+        raise HTTPException(
+            status_code=422,
+            detail="Add the company's domain to the interview first, so reports can be grouped.",
+        )
+    row = ExperienceReport(
+        org_id=user.org_id,
+        company_domain=iv.company_domain,
+        role_family=iv.role_family,
+        question_paraphrase=body.question.strip(),
+        source_url=body.source_url,
+        origin="pasted",
+    )
+    session.add(row)
+    await session.commit()
+    return {"id": str(row.id), "verified": False}
+
+
+@router.post("/interviews/{interview_id}/prep", status_code=status.HTTP_202_ACCEPTED)
+async def prep(
+    interview_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    """Queue pack building. Free: retrieval and rules, plus one cheap call per pasted card."""
+    iv = await _iv_or_404(session, user, interview_id)
+    try:
+        if iv.status != InterviewStatus.PREPARING.value:
+            await interview_db.transition(
+                session, org_id=user.org_id, interview_id=iv.id, to_status=InterviewStatus.PREPARING
+            )
+    except IllegalInterviewTransition as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await queue.enqueue(
+        session,
+        org_id=user.org_id,
+        kind=JobKind.BUILD_PREP_PACK,
+        payload={"interview_id": str(iv.id)},
+        dedupe_key=f"prep:{iv.id}",
+        priority=40,
+    )
+    await session.commit()
+    return {"queued": True, "status": InterviewStatus.PREPARING.value}
+
+
+@router.get("/interviews/{interview_id}/pack")
+async def get_pack(
+    interview_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    iv = await _iv_or_404(session, user, interview_id)
+    row = await pack_service.latest(session, user.ctx, iv.id)
+    if row is None:
+        return {"pack": None, "gaps": [], "status": iv.status}
+    return {
+        "pack": row.pack,
+        "gaps": list(row.gaps or []),
+        "source_urls": list(row.source_urls or []),
+        "playbook_version": row.playbook_version,
+        "generated_at": row.generated_at.isoformat(),
+        "status": iv.status,
+    }
+
+
+# --------------------------------------------------------------------------- sessions
+
+
+async def _start(
+    body: SessionIn, user: CurrentUserDep, session: SessionDep, settings: SettingsDep
+) -> dict[str, Any]:
+    iv: Interview | None = None
+    if body.interview_id:
+        iv = await _iv_or_404(session, user, body.interview_id)
+    family = body.role_family or (iv.role_family if iv else "backend_engineer")
+    round_type = body.round_type or (iv.round_type if iv else "hiring_manager")
+    if family not in ROLE_FAMILIES or round_type not in ROUND_TYPES:
+        raise HTTPException(status_code=422, detail="unknown role_family or round_type")
+    if body.persona not in mock.PERSONAS:
+        raise HTTPException(
+            status_code=422, detail=f"persona must be one of: {', '.join(mock.PERSONAS)}"
+        )
+    if body.mode not in ("text", "voice"):
+        raise HTTPException(status_code=422, detail="mode must be text or voice")
+
+    estimate = 0.0
+    minutes = body.minutes
+    if body.mode == "voice":
+        used = await session.scalar(
+            select(func.coalesce(func.sum(MockSession.minutes), 0)).where(
+                MockSession.org_id == user.org_id,
+                MockSession.mode == "voice",
+                MockSession.started_at
+                >= datetime.now(tz=UTC).replace(hour=0, minute=0, second=0, microsecond=0),
+            )
+        )
+        spent = await session.scalar(
+            select(func.coalesce(func.sum(MockSession.cost_estimate_usd), 0.0)).where(
+                MockSession.org_id == user.org_id,
+                MockSession.mode == "voice",
+                MockSession.started_at
+                >= datetime.now(tz=UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0),
+            )
+        )
+        decision = check_caps(
+            enabled=settings.VOICE_ENABLED,
+            provider_configured=bool(settings.VOICE_PROVIDER and settings.VOICE_API_KEY),
+            requested_minutes=body.minutes,
+            session_max=settings.VOICE_SESSION_MAX_MIN,
+            daily_cap=settings.VOICE_DAILY_MINUTES,
+            minutes_used_today=int(used or 0),
+            monthly_cap_usd=settings.VOICE_MONTHLY_USD_CAP,
+            spent_this_month_usd=float(spent or 0.0),
+        )
+        if not decision.allowed:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=decision.reason)
+        minutes, estimate = decision.minutes, decision.estimate_usd
+
+    fit_gaps: list[str] = []
+    if iv is not None:
+        latest = await pack_service.latest(session, user.ctx, iv.id)
+        if latest is not None:
+            fit_gaps = [
+                x["text"].split("'")[1]
+                for x in latest.pack.get("fit_gaps", [])
+                if "'" in x.get("text", "")
+            ]
+    router_ = build_router(settings, DbUsageStore(session, user.org_id))
+    ms, opening = await mock.start(
+        session,
+        user.ctx,
+        interview=iv,
+        role_family=family,
+        round_type=round_type,
+        minutes=minutes,
+        persona=body.persona,
+        mode=body.mode,
+        pressure=body.pressure,
+        router=router_,
+        fit_gaps=fit_gaps,
+    )
+    ms.cost_estimate_usd = estimate
+    await session.commit()
+    return {"session": _session(ms), "interviewer_says": opening}
+
+
+@router.post("/interviews/{interview_id}/sessions", status_code=status.HTTP_201_CREATED)
+async def start_for_interview(
+    interview_id: uuid.UUID,
+    body: SessionIn,
+    user: CurrentUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> dict[str, Any]:
+    return await _start(
+        body.model_copy(update={"interview_id": interview_id}), user, session, settings
+    )
+
+
+@router.post("/mock-sessions", status_code=status.HTTP_201_CREATED)
+async def start_standalone(
+    body: SessionIn, user: CurrentUserDep, session: SessionDep, settings: SettingsDep
+) -> dict[str, Any]:
+    """General practice with no interview attached."""
+    return await _start(body, user, session, settings)
+
+
+@router.get("/mock-sessions/{session_id}")
+async def get_session(
+    session_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    ms = await _ms_or_404(session, user, session_id)
+    turns = (
+        await session.scalars(
+            select(MockTurn)
+            .where(MockTurn.session_id == ms.id, MockTurn.org_id == user.org_id)
+            .order_by(MockTurn.idx)
+        )
+    ).all()
+    return {
+        "session": _session(ms),
+        "turns": [
+            {"idx": t.idx, "speaker": t.speaker, "text": t.text, "plan_item": t.plan_item}
+            for t in turns
+        ],
+    }
+
+
+@router.post("/mock-sessions/{session_id}/turns")
+async def post_turn(
+    session_id: uuid.UUID,
+    body: TurnIn,
+    user: CurrentUserDep,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> dict[str, Any]:
+    ms = await _ms_or_404(session, user, session_id)
+    if ms.status != "active":
+        raise HTTPException(status_code=409, detail="This session has ended.")
+    router_ = build_router(settings, DbUsageStore(session, user.org_id))
+    reply = await mock.answer(
+        session, user.ctx, ms, body.text, router=router_, seconds_spoken=body.seconds_spoken
+    )
+    if reply.done:
+        await mock.finish(session, user.ctx, ms)
+    await session.commit()
+    return {"interviewer_says": reply.text, "done": reply.done, "status": ms.status}
+
+
+@router.post("/mock-sessions/{session_id}/end", status_code=status.HTTP_202_ACCEPTED)
+async def end_session(
+    session_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    ms = await _ms_or_404(session, user, session_id)
+    await mock.finish(session, user.ctx, ms)
+    await session.commit()
+    return {"status": ms.status}
+
+
+@router.get("/mock-sessions/{session_id}/report")
+async def get_report(
+    session_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    ms = await _ms_or_404(session, user, session_id)
+    if ms.status != "scored" or ms.report is None:
+        return {"ready": False, "status": ms.status}
+    return {"ready": True, "status": ms.status, "report": ms.report}
+
+
+# --------------------------------------------------------------------------- progress and drills
+
+
+@router.get("/interviews-progress")
+async def progress(user: CurrentUserDep, session: SessionDep) -> dict[str, Any]:
+    """Per-competency history, always with the session count beside it: two sessions are a hint."""
+    rows = (
+        await session.execute(
+            select(RubricScore.competency, RubricScore.score, RubricScore.created_at)
+            .where(RubricScore.org_id == user.org_id)
+            .order_by(RubricScore.created_at)
+        )
+    ).all()
+    by: dict[str, list[int]] = {}
+    for comp, score, _ in rows:
+        by.setdefault(comp, []).append(int(score))
+    return {
+        "competencies": [
+            {
+                "competency": c,
+                "scores": s,
+                "sessions": len(s),
+                "latest": s[-1],
+                "trend_is_reliable": len(s) >= 4,
+            }
+            for c, s in by.items()
+        ],
+        "note": "Two sessions are a hint, not a trend. This never predicts an offer.",
+    }
+
+
+@router.get("/practice-items")
+async def practice_items(user: CurrentUserDep, session: SessionDep) -> dict[str, Any]:
+    rows = (
+        await session.scalars(
+            select(PracticeItem)
+            .where(PracticeItem.org_id == user.org_id, PracticeItem.done_at.is_(None))
+            .order_by(PracticeItem.created_at.desc())
+            .limit(50)
+        )
+    ).all()
+    return {
+        "items": [{"id": str(r.id), "competency": r.competency, "prompt": r.prompt} for r in rows]
+    }
+
+
+@router.post("/practice-items/{item_id}/done")
+async def practice_done(
+    item_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    row = await session.scalar(
+        select(PracticeItem).where(PracticeItem.id == item_id, PracticeItem.org_id == user.org_id)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Practice item not found.")
+    row.done_at = datetime.now(tz=UTC)
+    await session.commit()
+    return {"done": True}

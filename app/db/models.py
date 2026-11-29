@@ -3116,3 +3116,273 @@ class AutopilotSettings(Base):
 Index("ix_lead_notes_lead_id", LeadNote.lead_id)
 Index("ix_resume_versions_opportunity_id", ResumeVersion.opportunity_id)
 Index("ix_applications_opportunity_id", Application.opportunity_id)
+
+
+# --------------------------------------------------------------------------- Interview Room
+# ADR-102. Eight tables, all additive. `interviews.status` is written by exactly one function,
+# `app.db.interview.transition`, and a structural test asserts it.
+
+
+class Interview(Base):
+    """One interview the candidate is preparing for. A proposal until the user confirms it."""
+
+    __tablename__ = "interviews"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    opportunity_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.opportunities.id", ondelete="SET NULL")
+    )
+    job_post_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.job_posts.id", ondelete="SET NULL")
+    )
+    #: booking | application | email | manual
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="manual")
+    company_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    company_domain: Mapped[str | None] = mapped_column(String(253))
+    role_title: Mapped[str] = mapped_column(String(300), nullable=False)
+    role_family: Mapped[str] = mapped_column(String(30), nullable=False)
+    round_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: video | phone | onsite | unknown
+    format: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="unknown", server_default="unknown"
+    )
+    status: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="proposed", server_default="proposed"
+    )
+    #: What the user pasted: a recruiter note, a job description, anything. Fenced as data later.
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now_col(nullable=False)
+    updated_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('proposed','preparing','ready','done','cancelled')",
+            name="ck_interviews_status",
+        ),
+        CheckConstraint(
+            "source IN ('booking','application','email','manual')", name="ck_interviews_source"
+        ),
+        CheckConstraint(
+            "format IN ('video','phone','onsite','unknown')", name="ck_interviews_format"
+        ),
+        Index("ix_interviews_org_status", "org_id", "status"),
+    )
+
+
+class Interviewer(Base):
+    """A named interviewer. **Professional footprint only**; deletable in one click.
+
+    `profile_url` is stored and shown, never fetched (hard rule 4). Deleting the card clears the
+    text and the card and sets `deleted_at`, so no row keeps a stranger's words.
+    """
+
+    __tablename__ = "interviewers"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    interview_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(f"{SCHEMA}.interviews.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    title: Mapped[str | None] = mapped_column(String(300))
+    profile_url: Mapped[str | None] = mapped_column(String(2000))
+    pasted_text: Mapped[str | None] = mapped_column(Text)
+    #: unconfirmed | confirmed. Confirmed only by the user.
+    identity_status: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="unconfirmed", server_default="unconfirmed"
+    )
+    #: Cited lines: [{"text", "source", "inferred"}]. Style cues carry inferred=true.
+    card: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "identity_status IN ('unconfirmed','confirmed')", name="ck_interviewers_identity"
+        ),
+        Index("ix_interviewers_interview_id", "interview_id"),
+    )
+
+
+class PrepPack(Base):
+    """The cited context pack for one interview. Older packs are kept for comparison."""
+
+    __tablename__ = "prep_packs"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    interview_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(f"{SCHEMA}.interviews.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    pack: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    source_urls: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, default=list, server_default="{}"
+    )
+    gaps: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, default=list, server_default="{}"
+    )
+    playbook_version: Mapped[str] = mapped_column(String(30), nullable=False)
+    generated_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (Index("ix_prep_packs_interview_id", "interview_id", "generated_at"),)
+
+
+class ExperienceReport(Base):
+    """A question a stranger reported being asked. Unverified by design."""
+
+    __tablename__ = "experience_reports"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    company_domain: Mapped[str] = mapped_column(String(253), nullable=False)
+    role_family: Mapped[str] = mapped_column(String(30), nullable=False)
+    question_paraphrase: Mapped[str] = mapped_column(Text, nullable=False)
+    source_url: Mapped[str | None] = mapped_column(String(2000))
+    reported_at: Mapped[date | None] = mapped_column(Date)
+    #: pasted | search
+    origin: Mapped[str] = mapped_column(String(10), nullable=False)
+    created_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("origin IN ('pasted','search')", name="ck_experience_reports_origin"),
+        Index("ix_experience_reports_company", "org_id", "company_domain", "role_family"),
+    )
+
+
+class MockSession(Base):
+    """One practice session, text or voice. Can stand alone (no interview) for general practice."""
+
+    __tablename__ = "mock_sessions"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    interview_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.interviews.id", ondelete="SET NULL")
+    )
+    role_family: Mapped[str] = mapped_column(String(30), nullable=False)
+    round_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    mode: Mapped[str] = mapped_column(String(5), nullable=False)
+    persona: Mapped[str] = mapped_column(String(12), nullable=False)
+    plan: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    #: Where the app is in the plan: {"item": 0, "probes": [...]}
+    cursor: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    provider: Mapped[str | None] = mapped_column(String(40))
+    model: Mapped[str | None] = mapped_column(String(120))
+    started_at: Mapped[datetime] = _now_col(nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    cost_estimate_usd: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.0, server_default="0"
+    )
+    #: active | scoring | scored | failed | abandoned
+    status: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="active", server_default="active"
+    )
+    #: The report. NULL until scored.
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    rubric_version: Mapped[str | None] = mapped_column(String(30))
+
+    __table_args__ = (
+        CheckConstraint("mode IN ('text','voice')", name="ck_mock_sessions_mode"),
+        CheckConstraint(
+            "status IN ('active','scoring','scored','failed','abandoned')",
+            name="ck_mock_sessions_status",
+        ),
+        Index("ix_mock_sessions_org_started", "org_id", "started_at"),
+    )
+
+
+class MockTurn(Base):
+    """The transcript. Audio is never stored."""
+
+    __tablename__ = "mock_turns"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(f"{SCHEMA}.mock_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    idx: Mapped[int] = mapped_column(Integer, nullable=False)
+    speaker: Mapped[str] = mapped_column(String(11), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    start_ms: Mapped[int | None] = mapped_column(Integer)
+    end_ms: Mapped[int | None] = mapped_column(Integer)
+    plan_item: Mapped[str | None] = mapped_column(String(30))
+    created_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("session_id", "idx", name="uq_mock_turns_session_idx"),
+        CheckConstraint("speaker IN ('interviewer','candidate')", name="ck_mock_turns_speaker"),
+    )
+
+
+class RubricScore(Base):
+    """One competency's score. **A row cannot exist without quotes** (a CHECK enforces it)."""
+
+    __tablename__ = "rubric_scores"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(f"{SCHEMA}.mock_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    competency: Mapped[str] = mapped_column(String(40), nullable=False)
+    score: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    confidence: Mapped[str] = mapped_column(String(6), nullable=False)
+    quotes: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    rubric_version: Mapped[str] = mapped_column(String(30), nullable=False)
+    created_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("session_id", "competency", name="uq_rubric_scores_session_comp"),
+        CheckConstraint("score BETWEEN 1 AND 5", name="ck_rubric_scores_range"),
+        CheckConstraint("confidence IN ('low','medium','high')", name="ck_rubric_scores_conf"),
+        CheckConstraint("jsonb_array_length(quotes) >= 1", name="ck_rubric_scores_has_quotes"),
+    )
+
+
+class PracticeItem(Base):
+    """A drill generated from a report's weakest competency."""
+
+    __tablename__ = "practice_items"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    competency: Mapped[str] = mapped_column(String(40), nullable=False)
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    source_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.mock_sessions.id", ondelete="SET NULL")
+    )
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (Index("ix_practice_items_org_done", "org_id", "done_at"),)

@@ -1,0 +1,632 @@
+// The Interview Room (ADR-102): prepare for an interview, practise it in text, read a scored report.
+//
+// Everything on this screen is free: the pack is retrieval and rules, and the mock runs on the
+// free-first model chain. **Voice is not here** -- it is off until the owner chooses and funds a
+// provider. A score is shown only with the quotes it rests on, and the report says which parts are
+// model-judged. Nothing on this screen sends mail or fetches an interviewer's profile: you paste
+// what you want the app to know about them.
+
+import { useEffect, useRef, useState } from "react";
+
+import { deleteJson, getJson, postJson } from "./api";
+import { Empty, Field, PageHeader, Skeleton, TextArea, useLoad } from "./ui";
+
+const ROUND_LABELS = {
+  recruiter_screen: "Recruiter screen",
+  hiring_manager: "Hiring manager",
+  project_deep_dive: "Project deep-dive",
+  technical_fundamentals: "Technical fundamentals",
+  system_design: "System design",
+  behavioural: "Behavioural",
+};
+
+const label = (value) => ROUND_LABELS[value] ?? String(value ?? "").replace(/_/g, " ");
+
+function problem(error) {
+  return error?.message || "Something went wrong.";
+}
+
+function Lines({ title, lines }) {
+  if (!lines || lines.length === 0) return null;
+  return (
+    <section className="card" style={{ marginBottom: 14 }}>
+      <h3>{title}</h3>
+      <ul>
+        {lines.map((line, i) => (
+          <li key={`${title}-${i}`}>
+            {line.text}{" "}
+            {line.inferred ? <span className="badge" data-tone="warn">inference</span> : null}{" "}
+            <span className="muted">
+              {String(line.source).startsWith("http") ? (
+                <a href={line.source} target="_blank" rel="noreferrer">
+                  source
+                </a>
+              ) : (
+                line.source
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function PackView({ interviewId, status }) {
+  const [data, load] = useLoad(() => getJson(`/interviews/${interviewId}/pack`), [
+    interviewId,
+    status,
+  ]);
+  if (load.loading) return <Skeleton rows={3} />;
+  if (!data?.pack) {
+    return (
+      <Empty title="No pack yet">
+        Press Prepare. It reads your confirmed facts, the job posting and anything you pasted, and
+        lists what it could not find.
+      </Empty>
+    );
+  }
+  const pack = data.pack;
+  return (
+    <div>
+      <p className="muted">
+        Every line below cites a source; anything that could not be cited was dropped and is listed
+        under "What is missing". Rubric {data.playbook_version}.
+      </p>
+      <Lines title="You" lines={pack.candidate} />
+      <Lines title="Where the job asks for more than you have confirmed" lines={pack.fit_gaps} />
+      <Lines title="The company and role" lines={pack.company} />
+      <Lines title="Interviewer" lines={pack.interviewer} />
+      {pack.reported?.length ? (
+        <section className="card" style={{ marginBottom: 14 }}>
+          <h3>Questions people reported (unverified)</h3>
+          <ul>
+            {pack.reported.map((r) => (
+              <li key={r.text}>
+                {r.text} <span className="badge">{r.label}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <section className="card">
+        <h3>What this round will score</h3>
+        <p>{(pack.role?.competencies ?? []).join(" · ")}</p>
+      </section>
+      {data.gaps?.length ? (
+        <section className="card" style={{ marginTop: 14 }}>
+          <h3>What is missing</h3>
+          <ul>
+            {data.gaps.map((g) => (
+              <li key={g}>{g}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function InterviewerPanel({ interview, onChanged, onToast }) {
+  const [name, setName] = useState("");
+  const [pasted, setPasted] = useState("");
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function add(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await postJson(`/interviews/${interview.id}/interviewers`, {
+        json: { name, pasted_text: pasted || null, profile_url: url || null },
+      });
+      setName("");
+      setPasted("");
+      setUrl("");
+      onToast?.("Saved. Press Prepare to build their card from what you pasted.");
+      onChanged();
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(person) {
+    try {
+      await deleteJson(`/interviewers/${person.id}`);
+      onToast?.("Deleted. Their pasted text and card are gone.");
+      onChanged();
+    } catch (e) {
+      setError(problem(e));
+    }
+  }
+
+  return (
+    <section className="card" style={{ marginBottom: 14 }}>
+      <h3>Interviewer</h3>
+      {(interview.interviewers ?? []).map((person) => (
+        <div key={person.id} style={{ marginBottom: 8 }}>
+          <strong>{person.name}</strong>{" "}
+          {person.has_text ? <span className="muted">text pasted</span> : null}{" "}
+          <button type="button" className="secondary" onClick={() => remove(person)}>
+            Delete
+          </button>
+        </div>
+      ))}
+      <form onSubmit={add}>
+        <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} required />
+        <Field
+          label="Profile link"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          hint="Stored so you can open it. It is never fetched; paste text below instead."
+        />
+        <TextArea
+          label="Paste their profile text or a post they wrote"
+          value={pasted}
+          onChange={(e) => setPasted(e.target.value)}
+          rows={5}
+          hint="Professional details only. Anything about health, family, religion or politics is discarded."
+        />
+        {error ? <p className="error">{error}</p> : null}
+        <button type="submit" disabled={busy || !name.trim()}>
+          Add interviewer
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function ScoreRow({ row }) {
+  return (
+    <li style={{ marginBottom: 10 }}>
+      <strong>{row.name}</strong>{" "}
+      {row.not_enough_evidence ? (
+        <span className="badge">not enough evidence</span>
+      ) : (
+        <>
+          <span className="badge" data-tone="ok">
+            {row.score}/5
+          </span>{" "}
+          <span className="muted">confidence: {row.confidence}</span>
+          <ul>
+            {row.quotes.map((q) => (
+              <li key={`${row.competency}-${q.turn_idx}-${q.quote.slice(0, 12)}`}>
+                <em>&ldquo;{q.quote}&rdquo;</em>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </li>
+  );
+}
+
+function ReportView({ sessionId }) {
+  const [data, load] = useLoad(() => getJson(`/mock-sessions/${sessionId}/report`), [sessionId]);
+  useEffect(() => {
+    if (data && data.ready === false) {
+      const timer = setTimeout(load.reload, 4000);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [data, load.reload]);
+
+  if (load.loading && !data) return <Skeleton rows={4} />;
+  if (!data?.ready) {
+    return <p className="muted">Scoring your session. This takes a moment and refreshes itself.</p>;
+  }
+  const r = data.report;
+  return (
+    <div>
+      <section className="card" style={{ marginBottom: 14 }}>
+        <h3>Verdict</h3>
+        <ul>
+          {(r.verdict.lines ?? []).map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+        {r.verdict.strongest_moment ? <p>Strongest: {r.verdict.strongest_moment}</p> : null}
+        {r.verdict.biggest_risk ? <p>Biggest risk: {r.verdict.biggest_risk}</p> : null}
+        <p className="muted">{r.verdict.judged_by}</p>
+      </section>
+      <section className="card" style={{ marginBottom: 14 }}>
+        <h3>Scorecard</h3>
+        <ul>
+          {r.scorecard.map((row) => (
+            <ScoreRow key={row.competency} row={row} />
+          ))}
+        </ul>
+        <p className="muted">{r.sessions_note}</p>
+      </section>
+      {r.claim_check.length ? (
+        <section className="card" style={{ marginBottom: 14 }}>
+          <h3>Claim check</h3>
+          <ul>
+            {r.claim_check.map((c) => (
+              <li key={`${c.turn_idx}-${c.quote.slice(0, 12)}`}>
+                &ldquo;{c.quote}&rdquo;{" "}
+                {c.flagged ? (
+                  <span className="badge" data-tone="warn">
+                    matches nothing you confirmed
+                  </span>
+                ) : (
+                  <span className="badge" data-tone="ok">
+                    matches {c.status.replace("_", " ")}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {r.answers.length ? (
+        <section className="card" style={{ marginBottom: 14 }}>
+          <h3>Answer by answer</h3>
+          {r.answers.map((a) => (
+            <div key={a.turn_idx} style={{ marginBottom: 10 }}>
+              <p>{a.said}</p>
+              {a.missing.length ? <p className="muted">Missing: {a.missing.join("; ")}</p> : null}
+              {a.rewrite ? <p>A stronger version using only what you confirmed: {a.rewrite}</p> : null}
+              {a.rewrite_note ? <p className="muted">{a.rewrite_note}</p> : null}
+            </div>
+          ))}
+        </section>
+      ) : null}
+      <section className="card" style={{ marginBottom: 14 }}>
+        <h3>Delivery (computed, not judged)</h3>
+        <p>
+          {r.delivery.words_per_minute ? `${r.delivery.words_per_minute} words/min · ` : ""}
+          {r.delivery.filler_total} filler words · average answer {r.delivery.avg_answer_words} words
+        </p>
+      </section>
+      {r.top_fixes.length ? (
+        <section className="card">
+          <h3>Top fixes</h3>
+          <ol>
+            {r.top_fixes.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function MockRoom({ session, opening, onEnded }) {
+  const [turns, setTurns] = useState([{ speaker: "interviewer", text: opening }]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState(null);
+  const startedAt = useRef(Date.now());
+  const bottom = useRef(null);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({ block: "end" });
+  }, [turns]);
+
+  async function send(event) {
+    event.preventDefault();
+    const answer = text.trim();
+    if (!answer) return;
+    setBusy(true);
+    setError(null);
+    setTurns((t) => [...t, { speaker: "candidate", text: answer }]);
+    setText("");
+    try {
+      const reply = await postJson(`/mock-sessions/${session.id}/turns`, { json: { text: answer } });
+      setTurns((t) => [...t, { speaker: "interviewer", text: reply.interviewer_says }]);
+      if (reply.done) setDone(true);
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function end() {
+    setBusy(true);
+    try {
+      await postJson(`/mock-sessions/${session.id}/end`);
+      onEnded(session.id);
+    } catch (e) {
+      setError(problem(e));
+      setBusy(false);
+    }
+  }
+
+  const minutes = Math.floor((Date.now() - startedAt.current) / 60000);
+  return (
+    <section className="card">
+      <h3>
+        Practice {label(session.round_type)} <span className="muted">· {session.minutes} min plan</span>
+      </h3>
+      <div role="log" aria-live="polite" style={{ maxHeight: 360, overflowY: "auto" }}>
+        {turns.map((t, i) => (
+          <p key={`${i}-${t.speaker}`} style={{ margin: "8px 0" }}>
+            <strong>{t.speaker === "interviewer" ? "Interviewer" : "You"}:</strong> {t.text}
+          </p>
+        ))}
+        <div ref={bottom} />
+      </div>
+      {error ? <p className="error">{error}</p> : null}
+      {done ? (
+        <button type="button" onClick={end} disabled={busy}>
+          Finish and score
+        </button>
+      ) : (
+        <form onSubmit={send}>
+          <TextArea
+            label="Your answer"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={4}
+            required
+          />
+          <button type="submit" disabled={busy || !text.trim()}>
+            Send
+          </button>{" "}
+          <button type="button" className="secondary" onClick={end} disabled={busy}>
+            End early and score ({minutes} min in)
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function Detail({ interviewId, onToast }) {
+  const [interview, load] = useLoad(() => getJson(`/interviews/${interviewId}`), [interviewId]);
+  const [tab, setTab] = useState("pack");
+  const [room, setRoom] = useState(null);
+  const [scoring, setScoring] = useState(null);
+  const [persona, setPersona] = useState("neutral");
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const status = interview?.status;
+
+  // While the pack is being built the interview says "preparing"; look again until it is ready.
+  useEffect(() => {
+    if (status === "preparing") {
+      const timer = setTimeout(load.reload, 3000);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [status, load.reload]);
+
+  if (load.loading && !interview) return <Skeleton rows={4} />;
+  if (!interview) return <Empty title="Interview not found" />;
+
+  async function prepare() {
+    setBusy(true);
+    setError(null);
+    try {
+      await postJson(`/interviews/${interview.id}/prep`);
+      onToast?.("Preparing. This page updates when the pack is ready.");
+      load.reload();
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startMock() {
+    setBusy(true);
+    setError(null);
+    try {
+      const started = await postJson(`/interviews/${interview.id}/sessions`, {
+        json: { persona, minutes: 30, mode: "text" },
+      });
+      setRoom({ session: started.session, opening: started.interviewer_says });
+      setScoring(null);
+      setTab("practice");
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader eyebrow={label(interview.round_type)} title={`${interview.company_name} · ${interview.role_title}`}>
+        Status: {interview.status}. Rubric family: {label(interview.role_family)}.
+      </PageHeader>
+      <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
+        <button type="button" onClick={prepare} disabled={busy || interview.status === "preparing"}>
+          {interview.status === "preparing" ? "Preparing…" : "Prepare"}
+        </button>
+        <select
+          aria-label="Interviewer style"
+          value={persona}
+          onChange={(e) => setPersona(e.target.value)}
+        >
+          <option value="warm">Warm</option>
+          <option value="neutral">Neutral</option>
+          <option value="sceptical">Sceptical</option>
+        </select>
+        <button type="button" className="secondary" onClick={startMock} disabled={busy}>
+          Start a text mock
+        </button>
+      </div>
+      {error ? <p className="error">{error}</p> : null}
+      <div role="tablist" style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+        {[
+          ["pack", "Pack"],
+          ["people", "Interviewer"],
+          ["practice", "Practice"],
+        ].map(([id, text]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? "" : "secondary"}
+            onClick={() => setTab(id)}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+      {tab === "pack" ? <PackView interviewId={interview.id} status={interview.status} /> : null}
+      {tab === "people" ? (
+        <InterviewerPanel interview={interview} onChanged={load.reload} onToast={onToast} />
+      ) : null}
+      {tab === "practice" ? (
+        scoring ? (
+          <ReportView sessionId={scoring} />
+        ) : room ? (
+          <MockRoom
+            key={room.session.id}
+            session={room.session}
+            opening={room.opening}
+            onEnded={(id) => {
+              setScoring(id);
+              setRoom(null);
+            }}
+          />
+        ) : (
+          <div>
+            <Empty title="No session running">
+              Start a text mock. The interviewer follows a plan built from your pack and probes vague
+              answers. You get a scored report with the quotes behind each score.
+            </Empty>
+            {(interview.sessions ?? []).map((s) => (
+              <p key={s.id}>
+                <button type="button" className="secondary" onClick={() => setScoring(s.id)}>
+                  {new Date(s.started_at).toLocaleString()} · {s.status}
+                </button>
+              </p>
+            ))}
+          </div>
+        )
+      ) : null}
+    </div>
+  );
+}
+
+function NewInterview({ onCreated, onToast }) {
+  const [company, setCompany] = useState("");
+  const [domain, setDomain] = useState("");
+  const [role, setRole] = useState("");
+  const [round, setRound] = useState("hiring_manager");
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function create(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const made = await postJson("/interviews", {
+        json: {
+          company_name: company,
+          company_domain: domain || null,
+          role_title: role,
+          round_type: round,
+          notes: notes || null,
+        },
+      });
+      onToast?.("Interview added. Press Prepare to build your pack.");
+      onCreated(made.id);
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={create} style={{ marginBottom: 18 }}>
+      <h3>Add an interview</h3>
+      <Field label="Company" value={company} onChange={(e) => setCompany(e.target.value)} required />
+      <Field
+        label="Company domain"
+        value={domain}
+        onChange={(e) => setDomain(e.target.value)}
+        hint="For example acme.com. It lets the pack reuse stored research."
+      />
+      <Field label="Role" value={role} onChange={(e) => setRole(e.target.value)} required />
+      <div className="field">
+        <label htmlFor="round">Round</label>
+        <select id="round" value={round} onChange={(e) => setRound(e.target.value)}>
+          {Object.entries(ROUND_LABELS).map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          ))}
+        </select>
+      </div>
+      <TextArea
+        label="Anything you know"
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        rows={3}
+        hint="A recruiter note, the format, who is on the panel. Each line is cited as yours."
+      />
+      {error ? <p className="error">{error}</p> : null}
+      <button type="submit" disabled={busy || !company.trim() || !role.trim()}>
+        Add interview
+      </button>
+    </form>
+  );
+}
+
+export default function Interviews({ onToast }) {
+  const [data, load] = useLoad(() => getJson("/interviews"));
+  const [selected, setSelected] = useState(null);
+
+  if (selected) {
+    return (
+      <div>
+        <button type="button" className="secondary" onClick={() => setSelected(null)}>
+          ← All interviews
+        </button>
+        <Detail interviewId={selected} onToast={onToast} />
+      </div>
+    );
+  }
+
+  const rows = data?.interviews ?? [];
+  return (
+    <div>
+      <PageHeader eyebrow="Interview Room" title="Prepare and practise">
+        Add an interview, get a cited prep pack, practise it in text, and read a report where every
+        score shows the words it rests on.
+      </PageHeader>
+      <NewInterview
+        onToast={onToast}
+        onCreated={(id) => {
+          load.reload();
+          setSelected(id);
+        }}
+      />
+      {load.loading && !data ? (
+        <Skeleton rows={3} />
+      ) : rows.length === 0 ? (
+        <Empty title="No interviews yet">Add one above to start preparing.</Empty>
+      ) : (
+        <ul>
+          {rows.map((row) => (
+            <li key={row.id} style={{ marginBottom: 8 }}>
+              <button type="button" className="secondary" onClick={() => setSelected(row.id)}>
+                {row.company_name} · {row.role_title}
+              </button>{" "}
+              <span className="badge">{label(row.round_type)}</span>{" "}
+              <span className="muted">
+                {row.scheduled_at ? new Date(row.scheduled_at).toLocaleDateString() : row.status}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

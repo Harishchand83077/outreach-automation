@@ -1,0 +1,236 @@
+"""The Interview Room, end to end through the API and the jobs (ADR-102).
+
+Never the network: the router is a fake and no voice provider is involved. Covers the loop the
+feature exists for -- create, add an interviewer, prep, run a text mock, score, read the report --
+and the guarantees around it: an unquoted score is never stored, an interviewer's pasted text is
+really cleared on delete, and voice is refused with a sentence while it is switched off.
+"""
+
+# ruff: noqa: E501
+
+# ruff: noqa: F811 -- the shared api/owner fixtures are imported and used as test parameters.
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+import pytest
+from sqlalchemy import select
+
+from app.db.models import Interviewer, Job, ProfileFact, RubricScore
+from app.services.interview import jobs as interview_jobs
+from app.services.interview import score as score_service
+
+from .test_api_settings import api, keypair, member, owner  # noqa: F401
+
+pytestmark = pytest.mark.asyncio(loop_scope="session")
+
+PASTED = "Priya Rao leads platform at Acme. She writes about evaluation harnesses for LLM systems."
+
+
+class _CardRouter:
+    async def structured(self, schema, **kwargs):
+        return schema(lines=[{"excerpt": "She writes about evaluation harnesses for LLM systems."}])
+
+
+class _ScoreRouter:
+    """Quotes one real line and one invented line, so both paths run."""
+
+    def __init__(self, real_quote: str) -> None:
+        self.real_quote = real_quote
+
+    async def structured(self, schema, **kwargs):
+        return schema(
+            scores=[
+                {
+                    "competency": "ownership",
+                    "score": 4,
+                    "quotes": [{"turn_idx": 1, "quote": self.real_quote}],
+                },
+                {
+                    "competency": "tradeoffs",
+                    "score": 5,
+                    "quotes": [
+                        {
+                            "turn_idx": 1,
+                            "quote": "I negotiated a four-year contract with the vendor",
+                        }
+                    ],
+                },
+            ],
+            drills=[
+                {"competency": "tradeoffs", "prompt": "Retell a decision and name what it cost."}
+            ],
+        )
+
+
+async def _confirmed_fact(db, org) -> None:
+    db.add(
+        ProfileFact(
+            org_id=org.id,
+            fact_id="pp1",
+            kind="project",
+            statement="Built an evaluation harness for an LLM support bot",
+            source="user",
+            confirmed_at=datetime.now(UTC),
+        )
+    )
+    await db.commit()
+
+
+def _create(api, owner, **over):
+    body = {
+        "company_name": "Acme",
+        "company_domain": "acme.example",
+        "role_title": "LLM Engineer",
+        "round_type": "hiring_manager",
+    }
+    body.update(over)
+    response = api.post("/api/v1/interviews", json=body, headers=owner)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+class TestPrepare:
+    async def test_the_role_family_is_inferred_and_the_status_starts_as_a_proposal(
+        self, api, owner
+    ):
+        iv = _create(api, owner)
+        assert iv["role_family"] == "genai_engineer" and iv["status"] == "proposed"
+
+    async def test_an_unknown_round_type_is_refused(self, api, owner):
+        response = api.post(
+            "/api/v1/interviews",
+            json={"company_name": "A", "role_title": "B", "round_type": "coffee_chat"},
+            headers=owner,
+        )
+        assert response.status_code == 422
+
+    async def test_prep_builds_a_cited_pack_and_marks_the_interview_ready(
+        self, api, owner, db, org
+    ):
+        await _confirmed_fact(db, org)
+        iv = _create(api, owner)
+        added = api.post(
+            f"/api/v1/interviews/{iv['id']}/interviewers",
+            json={"name": "Priya Rao", "pasted_text": PASTED},
+            headers=owner,
+        )
+        assert added.status_code == 201
+
+        queued = api.post(f"/api/v1/interviews/{iv['id']}/prep", headers=owner)
+        assert queued.status_code == 202
+        job = await db.scalar(
+            select(Job).where(Job.kind == "build_prep_pack", Job.org_id == org.id)
+        )
+        assert job is not None
+
+        await interview_jobs.prepare(db, org.id, uuid.UUID(iv["id"]), _CardRouter())
+        await db.commit()
+
+        pack = api.get(f"/api/v1/interviews/{iv['id']}/pack", headers=owner).json()
+        assert pack["status"] == "ready"
+        assert any(line["source"] == "fact:pp1" for line in pack["pack"]["candidate"])
+        assert any("evaluation harnesses" in line["text"] for line in pack["pack"]["interviewer"])
+        for line in pack["pack"]["candidate"] + pack["pack"]["interviewer"]:
+            assert line["source"]
+
+    async def test_deleting_an_interviewer_really_clears_their_text(self, api, owner, db):
+        iv = _create(api, owner)
+        person = api.post(
+            f"/api/v1/interviews/{iv['id']}/interviewers",
+            json={"name": "Priya Rao", "pasted_text": PASTED, "profile_url": "https://x.example/p"},
+            headers=owner,
+        ).json()
+        assert api.delete(f"/api/v1/interviewers/{person['id']}", headers=owner).status_code == 200
+        row = await db.scalar(select(Interviewer).where(Interviewer.id == uuid.UUID(person["id"])))
+        await db.refresh(row)
+        assert row.pasted_text is None and row.card is None and row.profile_url is None
+        assert row.deleted_at is not None
+
+    async def test_another_orgs_interview_is_a_404(self, api, owner):
+        assert api.get(f"/api/v1/interviews/{uuid.uuid4()}", headers=owner).status_code == 404
+
+
+class TestMockAndScore:
+    async def _run_session(self, api, owner, iv_id):
+        started = api.post(
+            f"/api/v1/interviews/{iv_id}/sessions", json={"minutes": 30}, headers=owner
+        )
+        assert started.status_code == 201, started.text
+        sid = started.json()["session"]["id"]
+        answer = "I built the evaluation harness myself and I cut regression review from two days to two hours."
+        done = False
+        for _ in range(30):
+            turn = api.post(
+                f"/api/v1/mock-sessions/{sid}/turns", json={"text": answer}, headers=owner
+            )
+            assert turn.status_code == 200, turn.text
+            done = turn.json()["done"]
+            if done:
+                break
+        return sid, done, answer
+
+    async def test_a_session_runs_to_the_end_by_itself_and_queues_scoring(
+        self, api, owner, db, org
+    ):
+        await _confirmed_fact(db, org)
+        iv = _create(api, owner)
+        sid, done, _ = await self._run_session(api, owner, iv["id"])
+        assert done
+        session = api.get(f"/api/v1/mock-sessions/{sid}", headers=owner).json()
+        assert session["session"]["status"] == "scoring"
+        assert session["turns"][0]["speaker"] == "interviewer"
+        job = await db.scalar(select(Job).where(Job.kind == "score_session", Job.org_id == org.id))
+        assert job is not None
+
+    async def test_an_unquoted_score_is_never_stored(self, api, owner, db, org):
+        await _confirmed_fact(db, org)
+        iv = _create(api, owner)
+        sid, _, answer = await self._run_session(api, owner, iv["id"])
+
+        await interview_jobs.score(db, org.id, uuid.UUID(sid), _ScoreRouter(answer[:50]))
+        await db.commit()
+
+        report = api.get(f"/api/v1/mock-sessions/{sid}/report", headers=owner).json()
+        assert report["ready"]
+        by = {row["competency"]: row for row in report["report"]["scorecard"]}
+        assert by["ownership"]["score"] == 4 and by["ownership"]["quotes"]
+        assert by["tradeoffs"]["not_enough_evidence"] and by["tradeoffs"]["score"] is None
+        stored = (
+            await db.scalars(select(RubricScore).where(RubricScore.session_id == uuid.UUID(sid)))
+        ).all()
+        assert {r.competency for r in stored} == {"ownership"}
+        assert all(r.quotes for r in stored)
+
+    async def test_scoring_twice_does_not_duplicate_anything(self, api, owner, db, org):
+        await _confirmed_fact(db, org)
+        iv = _create(api, owner)
+        sid, _, answer = await self._run_session(api, owner, iv["id"])
+        for _ in range(2):
+            await interview_jobs.score(db, org.id, uuid.UUID(sid), _ScoreRouter(answer[:50]))
+            await db.commit()
+        stored = (
+            await db.scalars(select(RubricScore).where(RubricScore.session_id == uuid.UUID(sid)))
+        ).all()
+        assert len(stored) == 1
+
+    async def test_progress_always_carries_the_session_count(self, api, owner):
+        body = api.get("/api/v1/interviews-progress", headers=owner).json()
+        assert "hint" in body["note"]
+
+
+class TestVoiceIsOffByDefault:
+    async def test_a_voice_session_is_refused_with_a_sentence_and_nothing_is_created(
+        self, api, owner
+    ):
+        iv = _create(api, owner)
+        response = api.post(
+            f"/api/v1/interviews/{iv['id']}/sessions", json={"mode": "voice"}, headers=owner
+        )
+        assert response.status_code == 409
+        assert "VOICE_ENABLED" in response.json()["detail"]
+
+
+def test_the_score_service_is_pure_enough_to_import_without_a_database():
+    assert score_service.assemble

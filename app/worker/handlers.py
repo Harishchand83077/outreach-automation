@@ -57,6 +57,7 @@ from app.services.drafting.from_template import draft_from_template
 from app.services.drafting.generator import DraftResult, generate_draft
 from app.services.drafting.prompts import reply_subject
 from app.services.experiments import store as experiments
+from app.services.interview import jobs as interview_jobs
 from app.services.jobposts import pages, terms
 from app.services.jobposts.client import fetch_board
 from app.services.jobposts.feeds import FeedError
@@ -683,6 +684,32 @@ async def handle_pursue_posting(ctx: WorkerContext, session: AsyncSession, job: 
     )
 
 
+async def handle_build_prep_pack(ctx: WorkerContext, session: AsyncSession, job: Job) -> None:
+    """Build the cited pack for one interview (ADR-102). A missing interview is permanent."""
+    try:
+        await interview_jobs.prepare(
+            session,
+            job.org_id,
+            _payload_uuid(job, "interview_id"),
+            ctx.router_for(session, job.org_id),
+        )
+    except interview_jobs.NothingToDo as refused:
+        raise PermanentFailure(str(refused)) from refused
+
+
+async def handle_score_session(ctx: WorkerContext, session: AsyncSession, job: Job) -> None:
+    """Score one finished mock session from its transcript (ADR-102)."""
+    try:
+        await interview_jobs.score(
+            session,
+            job.org_id,
+            _payload_uuid(job, "session_id"),
+            ctx.router_for(session, job.org_id),
+        )
+    except interview_jobs.NothingToDo as refused:
+        raise PermanentFailure(str(refused)) from refused
+
+
 async def handle_tailor_resume(ctx: WorkerContext, session: AsyncSession, job: Job) -> None:
     """Propose a tailored resume for one posting, and store it only if it validates (F20).
 
@@ -888,4 +915,6 @@ HANDLERS: dict[str, Handler] = {
     JobKind.SCORE_FIT: handle_score_fit,
     JobKind.PURSUE_POSTING: handle_pursue_posting,
     JobKind.RENDER_RESUME_PDF: handle_render_resume_pdf,
+    JobKind.BUILD_PREP_PACK: handle_build_prep_pack,
+    JobKind.SCORE_SESSION: handle_score_session,
 }

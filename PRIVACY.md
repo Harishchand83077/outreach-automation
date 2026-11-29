@@ -351,3 +351,28 @@ be added to a sending pipeline.
 workspace; it is not secret and is pasted into a third party's settings page. The secret that
 signs each delivery's body is generated here, shown once, and stored encrypted with the same
 Fernet key as mailbox credentials. A leaked URL alone cannot record a booking.
+
+
+## The Interview Room (ADR-102)
+
+**What is stored.** Interviews you create (company, role, round, date, notes you paste); a prep
+pack built from your *confirmed* facts, the resume version you sent, stored company research and
+the job posting, each line with its source; mock-interview transcripts (text only, **audio is never
+stored**); scores with the exact quotes they rest on; practice drills.
+
+**Interviewers.** If you add an interviewer, the app keeps what *you* paste about them and a short
+card of professional lines taken verbatim from that text. Their profile link is stored for you to
+open and is **never fetched**. Lines about health, family, religion, politics, age, ethnicity,
+immigration or other personal attributes are dropped before storage. Deleting an interviewer
+removes the pasted text, the card and the link from the row.
+
+**Who else sees it.** Your answers, facts and pasted interviewer text are personal data, so
+the model calls that read them (`interviewer_card`, `interview_turn`, `score_session`) are routed
+only to providers marked `allow_pii=true`, never to a free tier that may train on prompts. Voice is
+off by default; if you switch it on, the voice provider you choose will receive your speech during
+a session and must be named here first.
+
+**How long.** **Known gap, stated rather than hidden:** the hourly retention sweep does not yet cover
+interview tables, so transcripts and reports are kept until you delete them. The plan is 90 days
+for transcripts; until the sweep is extended, deleting an interview, interviewer or session is the
+only erasure.

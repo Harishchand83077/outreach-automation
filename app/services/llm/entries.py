@@ -36,6 +36,9 @@ Task = Literal[
     "validate_claims",
     "draft_reply",
     "classify_reply",
+    "interviewer_card",
+    "interview_turn",
+    "score_session",
 ]
 
 #: Per §11's routing table. `research_company` sees company page text and our own offer, never
@@ -49,6 +52,10 @@ TASK_TIER: dict[str, Tier] = {
     # Polish on text that is already correct, so the cheap tier: a brief whose wording was not
     # improved is a brief, and spending a primary-tier call on tidying would starve drafting.
     "phrase_brief": "fast",
+    # Interview Room (ADR-102). Phrasing a question is cheap; judging a whole transcript is not.
+    "interviewer_card": "fast",
+    "interview_turn": "fast",
+    "score_session": "primary",
 }
 
 #: True when a task's prompt necessarily contains lead PII.
@@ -61,6 +68,11 @@ TASK_HAS_PII: dict[str, bool] = {
     # A brief line quotes a message subject and names a company, so this prompt carries PII and
     # must not reach a provider configured `allow_pii=false`.
     "phrase_brief": True,
+    # All three carry PII by this repo's definition: the candidate's answers and facts, and a
+    # named interviewer's pasted text. They never reach an `allow_pii=false` entry.
+    "interviewer_card": True,
+    "interview_turn": True,
+    "score_session": True,
 }
 
 
