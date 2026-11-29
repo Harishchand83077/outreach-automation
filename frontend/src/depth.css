@@ -1292,3 +1292,64 @@ table tbody tr:hover {
   font-family: var(--font-mono);
   color: var(--text-muted);
 }
+
+/* ------------------------------------------------------------------ fuel gauges (ADR-100) */
+
+.fuel-tank {
+  position: relative;
+  height: 12px;
+  margin: var(--space-2) 0;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.fuel-level {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 14px -2px currentColor;
+}
+.fuel[data-warn="true"] .fuel-tank {
+  outline: 1px solid var(--warning);
+}
+
+/* ------------------------------------------------------------------ evidence lens (ADR-101) */
+
+.lens-text {
+  line-height: 1.7;
+}
+.lens-sentence {
+  display: inline;
+  padding: 1px 2px;
+  border: 0;
+  border-bottom: 2px dotted var(--accent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lens-sentence[data-resolved="false"] {
+  border-bottom-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+.lens-sentence:hover,
+.lens-sentence[data-active="true"] {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.lens-pop {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.lens-pop[data-resolved="false"] {
+  border-left-color: var(--warning);
+}
+.lens-pop p {
+  margin: var(--space-1) 0;
+}

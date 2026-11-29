@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { getJson, postJson } from "./api";
+import Fuel from "./Fuel";
 import { useLoad } from "./useLoad";
 import { Empty, Icons, PageHeader, SkeletonList } from "./ui";
 
@@ -335,10 +336,7 @@ export default function Operations({ onError, onToast }) {
                 <li key={row.entry} className="list-row">
                   <div>
                     <strong>{row.entry}</strong>
-                    <p className="hint">
-                      {row.requests} requests, {row.tokens.toLocaleString()}{" "}
-                      tokens
-                    </p>
+                    <Fuel row={row} resetsInHours={usage.data.resets_in_hours} />
                   </div>
                 </li>
               ))}

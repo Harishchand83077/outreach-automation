@@ -5572,3 +5572,25 @@ on failure, so a route an API does not have yet means fewer cards, not an error.
 card is supported by the ranking but not yet fed: until alerts can be resolved (ADR-098) the list
 cannot tell a live critical alert from one that cleared weeks ago, and a stale card would be worse
 than none.
+
+## ADR-100 — Fuel gauges: a model entry's day, from its own published cap
+
+**Decision.** `GET /admin/usage` carries, per model entry, its own `daily_token_cap` (from the
+configured chain), what is left, and an estimate of when it would run out at today's average pace
+(`app/domain/quota.py`, pure arithmetic with tests). Entries with a cap are listed even before their
+first call of the day. Operations draws an animated tank per entry and warns only when that pace would
+empty it before the daily reset (UTC midnight). **No cap means no gauge**, only counts: a tank of
+unknown size has no level, and an invented ceiling would be a confident wrong number. The estimate
+is labelled one, and the first hour is not projected from a few minutes of data. The existing test
+that asserted an empty list for another org now asserts that no usage leaks across orgs.
+
+## ADR-101 — The evidence lens: what each claim in a draft rests on
+
+**Decision.** A draft already stores its claims as `{text, evidence_ref}`. `GET /review/drafts` now
+returns each claim with the text its citation resolves to (`app/services/drafting/evidence_view.py`:
+a lookup in the campaign's stored proof points or facts and in the hooks already returned; no model,
+no network), or `evidence: null` when it resolves to nothing. Review shows the body as sentences;
+those carrying a cited claim are highlighted and selecting one shows the source. **It never calls a
+sentence unsupported** (a greeting is not a claim) and says plainly when a citation resolves to
+nothing. Matching is by normalised text and ignores very short claims. It never edits or approves
+anything: approval stays an explicit press (ADR-091).
