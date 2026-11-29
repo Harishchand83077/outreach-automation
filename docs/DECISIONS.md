@@ -5592,9 +5592,8 @@ jobs, signals with nobody to write to), moved with J and K. The order is `rankAc
 no card for a zero or unreadable count). Every card is a link to the screen that does the work: the
 deck never sends, approves or spends. All reads are ones the dashboard already makes and are silent
 on failure, so a route an API does not have yet means fewer cards, not an error. The critical-alerts
-card is supported by the ranking but not yet fed: until alerts can be resolved (ADR-098) the list
-cannot tell a live critical alert from one that cleared weeks ago, and a stale card would be worse
-than none.
+card is fed from `critical_alerts` on `/admin/needs-attention` once alerts can be resolved
+(ADR-098), so it counts only what is still wrong.
 
 ## ADR-100 — Fuel gauges: a model entry's day, from its own published cap
 
