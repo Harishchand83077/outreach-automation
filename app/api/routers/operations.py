@@ -34,8 +34,10 @@ from app.db.models import (
     Suppression,
 )
 from app.db.state import record_event
+from app.domain import quota
 from app.domain.edit_insights import compute as _compute_insights
 from app.services.deliverability.sender_requirements import DnsTxtResolver, check_domain
+from app.services.llm.entries import parse_chain
 from app.services.mail.smtp import ALLOWED_SEND_MODES, effective_send_mode
 
 logger = logging.getLogger(__name__)
@@ -302,8 +304,16 @@ async def _owned_mailbox(
 
 
 @router.get("/admin/usage")
-async def llm_usage(user: CurrentUserDep, session: SessionDep) -> dict[str, Any]:
-    """What the models have cost today, per entry. The free tiers are a real constraint."""
+async def llm_usage(
+    user: CurrentUserDep, session: SessionDep, settings: SettingsDep
+) -> dict[str, Any]:
+    """What the models have cost today, per entry. The free tiers are a real constraint.
+
+    Each entry also carries its fuel gauge (ADR-100): its own published `daily_token_cap`, what is
+    left, and an estimate of when it would run out at today's pace. Entries configured with a cap
+    are listed even before their first call of the day, so a full tank is visible; an entry with no
+    cap has counts and no gauge, never an invented ceiling.
+    """
     rows = await session.execute(
         select(
             LlmUsage.entry_name,
@@ -316,12 +326,35 @@ async def llm_usage(user: CurrentUserDep, session: SessionDep) -> dict[str, Any]
         )
         .group_by(LlmUsage.entry_name)
     )
-    return {
-        "today": [
-            {"entry": entry, "requests": int(requests), "tokens": int(tokens)}
-            for entry, requests, tokens in rows.all()
-        ]
-    }
+    used = {entry: (int(requests), int(tokens)) for entry, requests, tokens in rows.all()}
+    caps: dict[str, int | None] = {}
+    try:
+        for entry in parse_chain(
+            settings.LLM_CHAIN,
+            paid_enabled=settings.PAID_LLM_ENABLED,
+            paid_daily_usd_cap=settings.PAID_LLM_DAILY_USD_CAP,
+        ).entries:
+            caps[entry.name] = entry.daily_token_cap or None
+    except ValueError:
+        # A bad LLM_CHAIN is reported where it is parsed; the usage counts still stand.
+        caps = {}
+    now = datetime.now(tz=UTC)
+    elapsed = now.hour + now.minute / 60
+    to_reset = 24.0 - elapsed
+    today = []
+    for name in sorted(set(used) | {name for name, cap in caps.items() if cap}):
+        requests, tokens = used.get(name, (0, 0))
+        today.append(
+            {
+                "entry": name,
+                "requests": requests,
+                "tokens": tokens,
+                **quota.fuel(
+                    used=tokens, cap=caps.get(name), hours_elapsed=elapsed, hours_to_reset=to_reset
+                ),
+            }
+        )
+    return {"today": today, "resets_in_hours": round(to_reset, 1)}
 
 
 @router.get("/admin/jobs")

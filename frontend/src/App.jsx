@@ -805,7 +805,7 @@ function Dashboard({ session }) {
               ) : view === "operations" ? (
                 <Operations onError={handle} onToast={toast} />
               ) : view === "setup" ? (
-                <Setup onError={handle} />
+                <Setup campaign={campaign} onError={handle} />
               ) : view === "admin" ? (
                 <Admin onError={handle} onToast={toast} />
               ) : view === "platform" ? (

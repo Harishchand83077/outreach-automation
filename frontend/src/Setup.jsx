@@ -21,6 +21,7 @@ import { motion } from "framer-motion";
 
 import Constellation from "./Constellation";
 import { Link } from "./router";
+import SendSimulator from "./SendSimulator";
 import {
   GOALS,
   UNLOCKS,
@@ -196,7 +197,7 @@ function StepDrawer({ step, onClose, onCheck, checking }) {
   );
 }
 
-export default function Setup({ onError }) {
+export default function Setup({ campaign, onError }) {
   // Eight of our own reads, and no provider is called by any of them.
   const mailboxes = useLoad("/mailboxes", onError);
   const sending = useLoad("/admin/sending-config", onError);
@@ -205,8 +206,10 @@ export default function Setup({ onError }) {
   const booking = useLoad("/booking-webhook", onError);
   const tokens = useLoad("/mcp-tokens", onError);
   const facts = useLoad("/profile/facts", onError);
-  // The truth model (ADR-097): stored rows only, so it too calls no provider.
-  const health = useLoad("/setup/health", onError);
+  // The truth model (ADR-097): stored rows only, so it too calls no provider. **Silent on
+  // failure**: an API that has not been redeployed yet has no such route, and the page is built to
+  // work without it (steps keep their old state), so a red banner would report a gap as an error.
+  const health = useLoad("/setup/health");
 
   const [goal, setGoal] = usePersisted("setup:goal", "both");
   const [view, setView] = usePersisted("setup:view", "list");
@@ -359,6 +362,13 @@ export default function Setup({ onError }) {
           />
         </>
       )}
+
+      {campaign ? (
+        <SendSimulator
+          campaignId={campaign.id}
+          sendMode={sending.data?.send_mode}
+        />
+      ) : null}
 
       {allClear ? (
         <section className="card mission-log">
