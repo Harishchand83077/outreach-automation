@@ -10,11 +10,12 @@ Reading alerts back *is* scoped, and `list_alerts` takes the org explicitly.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -163,6 +164,9 @@ async def raise_alert(
                     # An acknowledged alert does not suppress a new one: a human saying "seen"
                     # means they want to be told if it happens again.
                     Alert.acked_at.is_(None),
+                    # A **resolved** alert does not suppress a new one either: the condition
+                    # cleared and has come back, and that is news.
+                    Alert.resolved_at.is_(None),
                 )
                 .limit(1)
             )
@@ -188,14 +192,58 @@ async def list_alerts(
     *,
     org_id: uuid.UUID,
     unacked_only: bool = False,
+    resolved: bool | None = False,
     limit: int = 50,
 ) -> list[Alert]:
-    """Newest first: this org's alerts, plus the system-wide ones that affect it."""
+    """Newest first: this org's alerts, plus the system-wide ones that affect it.
+
+    `resolved=False` (the default) hides alerts the system has closed, so the list is what is still
+    wrong; `True` returns only the closed ones (a history), and `None` returns both.
+    """
     statement = select(Alert).where((Alert.org_id == org_id) | Alert.org_id.is_(None))
     if unacked_only:
         statement = statement.where(Alert.acked_at.is_(None))
+    if resolved is False:
+        statement = statement.where(Alert.resolved_at.is_(None))
+    elif resolved is True:
+        statement = statement.where(Alert.resolved_at.is_not(None))
     statement = statement.order_by(Alert.created_at.desc(), Alert.id.desc()).limit(limit)
     return list((await session.execute(statement)).scalars().all())
+
+
+async def resolve_alerts(
+    session: AsyncSession,
+    *,
+    org_id: uuid.UUID | None,
+    prefix: str,
+    reason: str,
+    keep: Collection[str] = (),
+    now: datetime | None = None,
+) -> int:
+    """Close every still-open alert of one kind (or kind family) whose cause has cleared.
+
+    `prefix` matches the start of `kind`, because mailbox and worker kinds carry an id after a
+    colon. `keep` names exact kinds that must stay open (a task that is *still* failing). Scoped to
+    one org, or to the system's own alerts when `org_id` is None, and never touches an alert that
+    is already resolved. Returns how many were closed. The caller commits.
+
+    This is the only writer of `resolved_at`. It closes things the system can see have cleared; a
+    person acknowledging an alert is a different act with its own column.
+    """
+    moment = now or datetime.now(tz=UTC)
+    statement = (
+        update(Alert)
+        .where(
+            Alert.org_id.is_(None) if org_id is None else Alert.org_id == org_id,
+            Alert.kind.startswith(prefix, autoescape=True),
+            Alert.resolved_at.is_(None),
+        )
+        .values(resolved_at=moment, resolved_reason=reason[:200])
+    )
+    if keep:
+        statement = statement.where(Alert.kind.not_in(list(keep)))
+    result = await session.execute(statement)
+    return int(getattr(result, "rowcount", 0) or 0)
 
 
 async def ack_alert(

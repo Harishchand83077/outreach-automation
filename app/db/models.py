@@ -1656,6 +1656,12 @@ class Alert(Base):
     acked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: The Supabase `sub` of whoever acknowledged it.
     acked_by: Mapped[str | None] = mapped_column(String(128))
+    #: **Closed by the system, not by a person** (ADR-098): the condition that raised it has
+    #: cleared (a grant was renewed, a worker task is cycling again). NULL means still open, which
+    #: is what every row has meant until now, so adding the column changed no behaviour.
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: One plain sentence saying why, for a person reading the history.
+    resolved_reason: Mapped[str | None] = mapped_column(String(200))
 
     __table_args__ = (
         CheckConstraint("severity IN ('info','warning','critical')", name="ck_alerts_severity"),

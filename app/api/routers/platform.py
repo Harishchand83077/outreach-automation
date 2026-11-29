@@ -150,7 +150,9 @@ async def platform_overview(
         select(func.count()).select_from(Job).where(Job.status == "dead")
     )
     alerts_open = await session.scalar(
-        select(func.count()).select_from(Alert).where(Alert.acked_at.is_(None))
+        select(func.count())
+        .select_from(Alert)
+        .where(Alert.acked_at.is_(None), Alert.resolved_at.is_(None))
     )
     last_seen = await session.scalar(select(func.max(WorkerHeartbeat.last_seen_at)))
 

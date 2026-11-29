@@ -23,6 +23,7 @@ from app.api.deps import CurrentUser, CurrentUserDep, SessionDep, SettingsDep, r
 from app.api.pagination import clamp_limit
 from app.db import ops, repo
 from app.db.models import (
+    Alert,
     Draft,
     Job,
     LlmUsage,
@@ -459,10 +460,23 @@ async def needs_attention(user: CurrentUserDep, session: SessionDep) -> dict[str
         .select_from(Mailbox)
         .where(Mailbox.org_id == user.org_id, Mailbox.paused.is_(True))
     )
+    # Critical alerts nobody has acknowledged and the system has not closed: this org's own, plus
+    # the system's (a stalled worker stops everybody). Shown in the header (ADR-098).
+    critical = await session.scalar(
+        select(func.count())
+        .select_from(Alert)
+        .where(
+            (Alert.org_id == user.org_id) | Alert.org_id.is_(None),
+            Alert.severity == "critical",
+            Alert.acked_at.is_(None),
+            Alert.resolved_at.is_(None),
+        )
+    )
     return {
         "unknown_sends": int(unknown or 0),
         "dead_jobs": int(dead or 0),
         "paused_mailboxes": int(paused or 0),
+        "critical_alerts": int(critical or 0),
     }
 
 
@@ -471,15 +485,24 @@ async def alerts(
     user: CurrentUserDep,
     session: SessionDep,
     unacked: Annotated[bool, Query()] = False,
+    resolved: Annotated[bool, Query()] = False,
     limit: Annotated[int | None, Query(ge=1, le=200)] = None,
 ) -> dict[str, Any]:
     """Alerts for this org, plus the system-wide ones (§18).
+
+    **Alerts the system has closed are not listed unless asked for** (`resolved=true` returns only
+    those, as a history): a list that still shows a condition that cleared last month is the list
+    nobody reads (ADR-098).
 
     A system alert — a stalled worker, an unreachable database — carries no `org_id` because it
     belongs to no tenant and stops everyone's work, so it is listed for whoever looks first.
     """
     rows = await ops.list_alerts(
-        session, org_id=user.org_id, unacked_only=unacked, limit=clamp_limit(limit)
+        session,
+        org_id=user.org_id,
+        unacked_only=unacked,
+        resolved=True if resolved else False,
+        limit=clamp_limit(limit),
     )
     return {
         "alerts": [
@@ -492,6 +515,8 @@ async def alerts(
                 "scope": "org" if row.org_id else "system",
                 "created_at": row.created_at.isoformat(),
                 "acked_at": row.acked_at.isoformat() if row.acked_at else None,
+                "resolved_at": row.resolved_at.isoformat() if row.resolved_at else None,
+                "resolved_reason": row.resolved_reason,
             }
             for row in rows
         ]

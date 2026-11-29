@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.settings import Settings, config
+from app.db import ops
 from app.db.models import Mailbox, MailCredential
 from app.db.state import record_event
 from app.services.alerts import Notifier, raise_alert
@@ -161,6 +162,16 @@ async def warn_about_expiring_grants(
             continue
         status = grant_status(credential, now=now, settings=settings)
         if status.days_left is None or status.days_left > max(WARN_AT_DAYS):
+            # Healthy again -- the grant was renewed. Whatever expiry alerts this mailbox raised
+            # (including the old critical "has expired" ones) described a condition that is gone,
+            # so they are closed rather than left to be acknowledged one by one (ADR-098).
+            await ops.resolve_alerts(
+                session,
+                org_id=mailbox.org_id,
+                prefix=f"mailbox_grant_expiring:{mailbox.id}:",
+                reason="The Gmail connection was renewed.",
+                now=now,
+            )
             continue
         threshold = min(day for day in WARN_AT_DAYS if status.days_left <= day)
 

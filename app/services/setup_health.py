@@ -20,11 +20,11 @@ States, in the order a reader should worry about them:
 - `off`: not set up.
 - `unknown`: the stored state could not be read.
 
-**"Open" alert means unacknowledged and recent.** `alerts` has `acked_at` and no `resolved_at`
-yet, so a condition that cleared months ago would otherwise read as broken for ever. Until alerts
-close themselves (a separate, reviewed migration), only rows raised inside `ALERT_WINDOW` count:
-the checks that raise them re-raise on every cool-down while a condition holds, so a live problem
-always has a recent row and a cleared one ages out.
+**"Open" alert means unacknowledged, unresolved and recent.** Alerts now close themselves when
+their cause clears (`resolved_at`, ADR-098), but rows from before that were never closed and some
+kinds have no resolver yet. So only rows raised inside `ALERT_WINDOW` still count: the checks that
+raise them re-raise on every cool-down while a condition holds, so a live problem always has a
+recent row and a cleared one ages out.
 """
 
 from __future__ import annotations
@@ -127,6 +127,8 @@ async def collect(
                 .where(
                     or_(Alert.org_id == org, Alert.org_id.is_(None)),
                     Alert.acked_at.is_(None),
+                    # Closed by the system once its cause cleared (ADR-098).
+                    Alert.resolved_at.is_(None),
                     Alert.created_at >= moment - ALERT_WINDOW,
                     Alert.severity.in_(("critical", "warning")),
                 )
