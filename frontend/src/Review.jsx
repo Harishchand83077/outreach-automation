@@ -10,6 +10,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { AnimatePresence, motion } from "framer-motion";
+
+import EvidenceLens from "./EvidenceLens";
 import { getJson, postJson } from "./api";
 import { Empty, Icons, PageHeader } from "./ui";
 
@@ -517,6 +519,10 @@ export default function ReviewQueue({ campaignId, onError, onToast, onChanged })
             </div>
 
             <Evidence item={item} />
+            <EvidenceLens
+              body={(edits[item.draft_id] || {}).body ?? item.body}
+              claims={item.claims}
+            />
 
             <div className="field">
               <label htmlFor={`f-${item.draft_id}`}>Reason, if rejecting</label>

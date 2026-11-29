@@ -22,10 +22,13 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, HTTPException, Query, status
+from sqlalchemy import select
 
 from app.api.deps import CurrentUserDep, SessionDep
 from app.api.pagination import Cursor, clamp_limit
 from app.db import drafts as draft_store
+from app.db.models import Campaign
+from app.services.drafting import evidence_view
 
 router = APIRouter(tags=["review"])
 
@@ -65,6 +68,18 @@ async def review_queue(
         else None
     )
     total = await draft_store.review_queue_size(session, user.ctx, campaign_id=campaign_id)
+    # Each campaign's persona, once, so a claim's citation can be shown with the text behind it.
+    personas = {
+        row.id: row.persona
+        for row in (
+            await session.execute(
+                select(Campaign.id, Campaign.persona).where(
+                    Campaign.id.in_({item.lead.campaign_id for item in items}),
+                    Campaign.org_id == user.org_id,
+                )
+            )
+        ).all()
+    }
     return {
         "total": total,
         "next_cursor": next_cursor,
@@ -84,6 +99,12 @@ async def review_queue(
                 },
                 # The evidence, beside the draft. Without it a reviewer cannot check a claim.
                 "hooks": item.hooks,
+                # What each claim in the body cites, with the text behind the citation (ADR-101).
+                "claims": evidence_view.claim_evidence(
+                    item.draft.claims,
+                    persona=personas.get(item.lead.campaign_id),
+                    hooks=item.hooks,
+                ),
                 "research_confidence": item.research_confidence,
                 "thin_research": item.thin_research,
                 # What this email carries, and whether it is on for this one. `None` for a
