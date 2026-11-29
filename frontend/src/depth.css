@@ -948,8 +948,8 @@ table tbody tr:hover {
 .constellation {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 10;
-  min-height: 420px;
+  aspect-ratio: 16 / 11;
+  min-height: 520px;
   border-radius: var(--radius-lg);
   background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%);
   overflow: hidden;

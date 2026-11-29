@@ -206,8 +206,10 @@ export default function Setup({ campaign, onError }) {
   const booking = useLoad("/booking-webhook", onError);
   const tokens = useLoad("/mcp-tokens", onError);
   const facts = useLoad("/profile/facts", onError);
-  // The truth model (ADR-097): stored rows only, so it too calls no provider.
-  const health = useLoad("/setup/health", onError);
+  // The truth model (ADR-097): stored rows only, so it too calls no provider. **Silent on
+  // failure**: an API that has not been redeployed yet has no such route, and the page is built to
+  // work without it (steps keep their old state), so a red banner would report a gap as an error.
+  const health = useLoad("/setup/health");
 
   const [goal, setGoal] = usePersisted("setup:goal", "both");
   const [view, setView] = usePersisted("setup:view", "list");
@@ -365,7 +367,6 @@ export default function Setup({ campaign, onError }) {
         <SendSimulator
           campaignId={campaign.id}
           sendMode={sending.data?.send_mode}
-          onError={onError}
         />
       ) : null}
 

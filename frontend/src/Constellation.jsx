@@ -22,10 +22,17 @@ const WORD = {
   unknown: "Checking",
 };
 
-/** Satellites evenly around the core, starting at the top. Percent of the stage. */
+/**
+ * Satellites around the core, starting at the top, on two alternating rings. One ring of fourteen
+ * labels overlaps itself; alternating the radius gives each label room without a bigger stage.
+ * Percent of the stage.
+ */
 function place(index, count) {
   const angle = (index / Math.max(count, 1)) * Math.PI * 2 - Math.PI / 2;
-  return { x: 50 + Math.cos(angle) * 38, y: 50 + Math.sin(angle) * 40 };
+  const outer = index % 2 === 0;
+  const rx = outer ? 41 : 27;
+  const ry = outer ? 42 : 27;
+  return { x: 50 + Math.cos(angle) * rx, y: 50 + Math.sin(angle) * ry };
 }
 
 export default function Constellation({ steps, lens, onSelect, selectedId }) {
@@ -50,7 +57,7 @@ export default function Constellation({ steps, lens, onSelect, selectedId }) {
               data-state={state}
               className="constellation-link"
               initial={false}
-              animate={{ x2: at.x, y2: at.y, pathLength: 1 }}
+              animate={{ x2: at.x, y2: at.y }}
               transition={spring}
               vectorEffect="non-scaling-stroke"
             />
@@ -68,6 +75,8 @@ export default function Constellation({ steps, lens, onSelect, selectedId }) {
             className="core-arc"
             transform="rotate(-90 40 40)"
             initial={false}
+            // A zero-length round-capped stroke still paints a dot, so it is hidden at zero.
+            style={{ opacity: fraction > 0 ? 1 : 0 }}
             animate={{ pathLength: fraction }}
             transition={{ duration: reduced ? 0 : 0.9, ease: "easeOut" }}
           />
