@@ -312,6 +312,7 @@ function Dashboard({ session }) {
   // The gate is the API's; this only decides what to draw. A hidden button is not security, so
   // every endpoint behind these screens checks the role itself.
   const mayAdminister = me ? ["owner", "admin"].includes(me.role) : false;
+  const isOwner = me?.role === "owner";
 
   // Which build the server is running (S17.3). **Failure is swallowed deliberately**: an API
   // old enough not to serve /version is exactly the situation this exists to explain, and a
@@ -875,6 +876,7 @@ function Dashboard({ session }) {
               <CampaignScreen
                 campaign={campaign}
                 mayAdminister={mayAdminister}
+                isOwner={isOwner}
                 onError={handle}
                 onToast={toast}
                 onChanged={(removed) => {

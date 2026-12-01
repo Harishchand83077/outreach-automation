@@ -2,6 +2,7 @@
 //
 // Extracted from `App.jsx` in S18.0 -- moves and imports only, no behaviour change.
 
+import PersonaEditor from "./PersonaEditor";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -310,6 +311,7 @@ export function BookingLink({ campaignId, persona, onSaved, onError, onToast }) 
 export default function CampaignScreen({
   campaign,
   mayAdminister,
+  isOwner = false,
   onError,
   onToast,
   onChanged,
@@ -317,6 +319,7 @@ export default function CampaignScreen({
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(null);
   const [showPersona, setShowPersona] = useState(false);
+  const [editingPersona, setEditingPersona] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const [file, setFile] = useState(null);
   const [fileBusy, setFileBusy] = useState(false);
@@ -1070,7 +1073,29 @@ export default function CampaignScreen({
             ? "Hide persona"
             : "Show what this campaign was created with"}
         </button>
+        {isOwner ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setEditingPersona(!editingPersona)}
+          >
+            {editingPersona ? "Cancel editing" : "Edit persona"}
+          </button>
+        ) : null}
       </div>
+
+      {isOwner && editingPersona ? (
+        <PersonaEditor
+          campaignId={campaign.id}
+          persona={persona}
+          onSaved={() => {
+            setEditingPersona(false);
+            getJson(`/campaigns/${campaign.id}`).then(setDetail).catch(onError);
+          }}
+          onError={() => {}}
+          onToast={onToast}
+        />
+      ) : null}
 
       {showPersona ? (
         <div className="card" style={{ marginTop: 14 }}>
