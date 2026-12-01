@@ -20,7 +20,9 @@ from .test_api_settings import api, keypair, member, owner, token_for  # noqa: F
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
-NOW = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+# Relative, not a fixed date: the cache treats rows older than 30 days as stale, so a hardcoded
+# date turned this suite red on the day it aged past that limit.
+NOW = datetime.now(tz=UTC).replace(microsecond=0)
 
 #: Words that would mean this table had started holding somebody's private work. Not an
 #: exhaustive list of bad ideas, but the shapes a reasonable person would reach for.
