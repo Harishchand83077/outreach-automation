@@ -5690,3 +5690,22 @@ so each figure needs checking on the vendor's page before spend:
 the OpenAI Realtime adapter first behind `VoiceProvider` and run the planned two-day spike (time to
 first audio under 1 s, follow-up quality, Indian-accent recognition, measured cost per 30 minutes).
 `VOICE_ENABLED` stays off until the owner supplies a key and a ceiling.
+
+
+## ADR-104 — Editing a campaign's sender persona is the owner's alone
+
+**Decision.** The campaign screen gets an "Edit persona" form, shown only to the workspace owner,
+and `PATCH /campaigns/{id}` refuses a persona change from anyone else with a 403. It is enforced in
+the API, not by hiding a button. The server compares the new persona with the stored one after the
+same validation, so a stored row written before a field existed does not read as changed.
+
+**Why.** The persona is the list of things a draft may claim about the sender (hard rule 6). An
+admin can pause, tune and attach a mailbox; deciding what the emails assert about the business is a
+different power. **Exception kept:** a change to `booking_url` alone stays an admin's, because
+ADR-097 already let admins fix it and a wrong link sends people to a page that books nothing. Any
+other field in the same request makes it owner-only, so the link cannot carry another change in.
+
+**Effect.** New drafts use the edited persona; drafts already written are not regenerated behind a
+reviewer's back (as with templates). The form sends back every stored field it does not show, so a
+save cannot drop one, and the server still validates (422 with the field named). Not a migration, no
+send-mode, caps or auth-model change; it narrows who may edit.

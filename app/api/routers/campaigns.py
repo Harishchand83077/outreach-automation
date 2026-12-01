@@ -130,6 +130,22 @@ def _settings_or_defaults(campaign: Campaign) -> CampaignSettings:
         return CampaignSettings()
 
 
+def _persona_fields_changed(current: Any, incoming: dict[str, Any], kind: str) -> set[str]:
+    """Which persona fields `incoming` would change, compared after the same validation.
+
+    Both sides go through `sender_for` so a stored row written before a field existed does not
+    read as changed just because the default has now been filled in. A stored persona that cannot
+    be read counts as everything changing: nobody but the owner replaces a broken one.
+    """
+    try:
+        existing = sender_for(current, kind)
+        existing = existing.profile if hasattr(existing, "profile") else existing
+        before = existing.model_dump(mode="json")
+    except (ValidationError, ValueError, TypeError):
+        return set(incoming) | {"__unreadable__"}
+    return {key for key in set(before) | set(incoming) if before.get(key) != incoming.get(key)}
+
+
 def campaign_summary(campaign: Campaign) -> dict[str, Any]:
     persona = campaign.persona or {}
     return {
@@ -1392,7 +1408,20 @@ async def update_campaign(
             # `model_dump` on the adapter reaches the compiled persona, which is not what was
             # sent and would lose the candidate's own fields. The profile is what is stored.
             stored = replacement.profile if hasattr(replacement, "profile") else replacement
-            campaign.persona = stored.model_dump(mode="json")
+            incoming = stored.model_dump(mode="json")
+            # **Only the owner rewrites what the emails may claim** (ADR-104). The persona is the
+            # list of things a draft is allowed to assert about the sender (hard rule 6), so an
+            # admin, who can pause and tune a campaign, cannot change it. The one exception keeps
+            # ADR-097: the booking link alone stays an admin's to fix, because it was reachable
+            # by admins before and a wrong one sends people to a page that books nothing.
+            if user.role != "owner" and _persona_fields_changed(
+                campaign.persona, incoming, campaign.kind
+            ) - {"booking_url"}:
+                raise HTTPException(
+                    status.HTTP_403_FORBIDDEN,
+                    "Only the workspace owner can edit a campaign's sender persona.",
+                )
+            campaign.persona = incoming
         except ValidationError as exc:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_ENTITY,
