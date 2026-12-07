@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { deleteJson, getJson, postJson } from "./api";
+import InterviewKnowledge from "./InterviewKnowledge";
 import { Empty, Field, PageHeader, Skeleton, TextArea, useLoad } from "./ui";
 import { createListener, speak, stopSpeaking, voiceSupport } from "./voice";
 
@@ -687,7 +688,7 @@ function NewInterview({ onCreated, onToast }) {
   );
 }
 
-export default function Interviews({ onToast }) {
+export default function Interviews({ onToast, isOwner = false }) {
   const [data, load] = useLoad(() => getJson("/interviews"));
   const [selected, setSelected] = useState(null);
 
@@ -716,6 +717,7 @@ export default function Interviews({ onToast }) {
           setSelected(id);
         }}
       />
+      <InterviewKnowledge isOwner={isOwner} onToast={onToast} />
       {load.loading && !data ? (
         <Skeleton rows={3} />
       ) : rows.length === 0 ? (

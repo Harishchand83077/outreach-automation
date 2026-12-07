@@ -3386,3 +3386,39 @@ class PracticeItem(Base):
     created_at: Mapped[datetime] = _now_col(nullable=False)
 
     __table_args__ = (Index("ix_practice_items_org_done", "org_id", "done_at"),)
+
+
+_sql = text  # the class below has a column called `text`, which shadows the function in its body
+
+
+class KnowledgePassage(Base):
+    """One cited passage of interview knowledge (ADR-105): a reported question, how a company's
+    loop runs, what a role is judged on. It cannot exist without the web address it came from."""
+
+    __tablename__ = "interview_knowledge"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    role_family: Mapped[str] = mapped_column(String(30), nullable=False)
+    company_domain: Mapped[str | None] = mapped_column(String(253))
+    round_type: Mapped[str | None] = mapped_column(String(30))
+    competency: Mapped[str | None] = mapped_column(String(40))
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    source_url: Mapped[str] = mapped_column(String(2000), nullable=False)
+    source_name: Mapped[str | None] = mapped_column(String(60))
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("source_url LIKE 'http%'", name="ck_interview_knowledge_cited"),
+        Index("uq_interview_knowledge_hash", "org_id", "content_hash", unique=True),
+        Index("ix_interview_knowledge_scope", "org_id", "role_family", "company_domain"),
+        Index(
+            "ix_interview_knowledge_fts",
+            _sql("to_tsvector('english', text)"),
+            postgresql_using="gin",
+        ),
+    )

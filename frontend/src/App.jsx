@@ -817,7 +817,7 @@ function Dashboard({ session }) {
               ) : view === "opportunities" ? (
                 <Opportunities />
               ) : view === "interviews" ? (
-                <Interviews onToast={toast} />
+                <Interviews onToast={toast} isOwner={isOwner} />
               ) : view === "today" ? (
                 <Today />
               ) : null

@@ -404,6 +404,7 @@ def build_plan(
     gaps: list[str],
     avoid: set[str] | None = None,
     pressure: str = "neutral",
+    reported: list[SeedQuestion] | None = None,
 ) -> list[PlanItem]:
     """An ordered, timed plan from the pack. Deterministic: the same inputs give the same plan.
 
@@ -455,6 +456,14 @@ def build_plan(
         )
         remaining -= gap_min
     picked = [s for s in seeds if s.prompt != "Walk me through your background in two minutes."]
+    # Questions candidates reported for this company or role come first (ADR-105), never repeated.
+    asked = {p.prompt for p in picked}
+    front = [
+        q
+        for q in (reported or [])
+        if q.prompt not in avoid and q.prompt not in asked and q.competency in comps
+    ][:2]
+    picked = front + picked
     # Scenario questions get the time that is left, split evenly, at least 4 minutes each.
     n = max(1, min(len(picked), max(1, remaining // 4)))
     each = max(3, remaining // n)

@@ -37,9 +37,18 @@ from app.domain.interview import (
     round_competencies,
     verify_pack,
 )
+from app.domain.knowledge import Hit
 from app.services.candidate.profile import list_facts
+from app.services.interview import knowledge as kb
 
 MAX_NOTE_LINES = 6
+MAX_KB_COMPANY = 8
+MAX_KB_ROLE = 5
+_KB_LABEL = {
+    "process": "How the loop runs",
+    "review": "A candidate reported",
+    "company_insight": "About the company",
+}
 
 
 @dataclass
@@ -55,6 +64,8 @@ class PackInputs:
     notes: str | None = None
     interviewer_cards: list[tuple[str, list[dict[str, Any]]]] = field(default_factory=list)
     reported: list[tuple[str, str | None]] = field(default_factory=list)  # (paraphrase, url)
+    knowledge: list[Hit] = field(default_factory=list)  # ADR-105: cited passages, best first
+    company_domain: str | None = None
     scheduled_at: str | None = None
     fmt: str = "unknown"
 
@@ -153,6 +164,22 @@ def compose(
     elif not any(card for _, card in inp.interviewer_cards):
         gaps.append("An interviewer was added but no usable text was pasted, so there is no card.")
 
+    mine = [
+        h for h in inp.knowledge if inp.company_domain and h.company_domain == inp.company_domain
+    ]
+    for h in [h for h in inp.knowledge if h.kind in _KB_LABEL][:MAX_KB_COMPANY]:
+        lines.append(PackLine(f"{_KB_LABEL[h.kind]}: {h.text[:300]}", h.source_url, "company"))
+    for h in [h for h in inp.knowledge if h.kind in ("role_expectation", "answer_pattern")][
+        :MAX_KB_ROLE
+    ]:
+        label = "Strong answers" if h.kind == "answer_pattern" else "The role is judged on"
+        lines.append(PackLine(f"{label}: {h.text[:300]}", h.source_url, "role"))
+    if inp.company_domain and not mine:
+        gaps.append(
+            "Nothing has been captured about this company's interview loop yet. Save pages you "
+            "read about it under Knowledge, and the next pack will use them."
+        )
+
     comps = round_competencies(pb, interview["round_type"])
     for cid in comps:
         c = pb.competency(cid)
@@ -233,6 +260,19 @@ async def gather(session: AsyncSession, ctx: OrgContext, iv: Interview) -> PackI
                 inp.resume_version_id = str(rv.id)
                 inp.resume_excerpt = (getattr(rv, "rendered_text", None) or "")[:400] or None
 
+    inp.company_domain = iv.company_domain
+    pb = playbook_for(iv.role_family)
+    comps = round_competencies(pb, iv.round_type)
+    inp.knowledge = await kb.search(
+        session,
+        ctx,
+        role_family=iv.role_family,
+        company_domain=iv.company_domain,
+        round_type=iv.round_type,
+        query=f"{iv.role_title} {' '.join(pb.name_of(c) for c in comps)}",
+        competencies=comps,
+    )
+
     if iv.company_domain:
         prof = await session.scalar(
             select(CompanyProfile).where(CompanyProfile.domain == iv.company_domain)
@@ -257,6 +297,11 @@ async def gather(session: AsyncSession, ctx: OrgContext, iv: Interview) -> PackI
             )
         ).all()
         inp.reported = [(r.question_paraphrase, r.source_url) for r in reports]
+    inp.reported += [
+        (h.text, h.source_url)
+        for h in inp.knowledge
+        if h.kind == "question" and iv.company_domain and h.company_domain == iv.company_domain
+    ]
 
     people = (
         await session.scalars(

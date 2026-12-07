@@ -5709,3 +5709,45 @@ other field in the same request makes it owner-only, so the link cannot carry an
 reviewer's back (as with templates). The form sends back every stored field it does not show, so a
 save cannot drop one, and the server still validates (422 with the field named). Not a migration, no
 send-mode, caps or auth-model change; it narrows who may edit.
+
+## ADR-105 — The Interview Room gets a cited knowledge base, not a bigger prompt
+
+**Context.** The owner's point: if the Interview Room is only a model with a prompt, anyone can do
+the same in a chat window. What a chat model lacks is *specific, sourced* knowledge: how this
+company's loop runs, which questions candidates report for this role, what the role is judged on.
+
+**Decision.** A table of cited passages (`interview_knowledge`, migration `d49b2c6f8e13`) and the
+rules in `domain/knowledge.py`. A passage is a kind (question, process, role expectation, company
+insight, candidate account, answer pattern), a role family, an optional company, and **a mandatory
+http(s) source address** (a CHECK enforces it). It reaches the product in three places: the prep
+pack (company and role sections, each line citing its own address), the `reported` question counts
+(independent addresses, so a link pasted twice is one report), and the mock's plan (up to two
+reported questions are asked ahead of the generic seeds, never repeated from recent sessions).
+
+**Retrieval is Postgres full text plus written weights**: this company's passages first, then the
+role family's generic ones, never another company's; round and competency add; text rank breaks
+ties. No vector store: it would add a dependency and a model to host for a corpus that is, for now,
+a few hundred hand-saved passages, and `search()` keeps the same interface if measured recall later
+needs embeddings.
+
+**How knowledge gets in, and what is refused.** There is deliberately **no crawler**. The owner
+reads a page in their own browser and saves it with its address (the dashboard form, or their own
+Claude through the API), or imports a batch. The owner is the only writer. Refused by code: no
+address, LinkedIn hosts (hard rule 4), unknown kinds, text touching a protected attribute (the
+interview filter is reused), anything over 900 characters (long text is split). Emails and phone
+numbers are redacted before storage. Provider terms (hard rule 8) are why bulk-scraping logged-in
+sites such as Glassdoor is not built: it breaches their terms and gets the owner's account
+banned, and a deliberately small, hand-picked, cited corpus is also the better corpus.
+
+**Latency.** A spoken turn waits at most `PHRASE_BUDGET_S` (1.6 s) for the model to polish the
+interviewer's line, then speaks the deterministic line. The plan, the follow-up choice and the next
+question are all app code, so a slow or failed model costs naturalness, never a pause.
+
+**Not built yet (decided, in this order).** (1) Evaluation lenses: scoring the same transcript
+as a hiring manager, a bar-raiser and a recruiter would, each with written anchors. (2) Company
+interviewer personas built from the stored passages. (3) Streaming the interviewer's reply to
+speech sentence by sentence. (4) Vector retrieval, only if measured recall on real questions
+needs it. (5) A paid realtime voice provider, which still needs the owner's key and ceiling.
+
+**Rollback.** `alembic downgrade c38f5a1e7d92` drops the table; every passage can be re-saved from
+the address it cites.

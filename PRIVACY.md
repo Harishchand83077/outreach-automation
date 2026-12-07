@@ -381,3 +381,12 @@ only erasure.
 your browser's own recogniser (Google's service in Chrome, Microsoft's in Edge), not by us. We
 receive only the text you confirm and the timing of each answer; audio never reaches our servers
 and is never stored. Typing instead sends nothing to a speech service.
+
+## Interview knowledge (ADR-105)
+
+The owner can save passages they read about a role or company (a reported question, how a loop runs)
+together with the web address each came from. A passage holds public text only: emails and phone
+numbers are redacted before it is stored, text touching a protected attribute is refused, and
+LinkedIn addresses are never accepted. Passages are shared by every interview in the workspace and
+are never sent to a model unless they are part of the prep pack for that interview. The retention
+sweep does not yet cover this table; delete a passage from the Interviews screen to remove it.
