@@ -41,6 +41,7 @@ export default function InterviewKnowledge({ isOwner, onToast }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+  const [batch, setBatch] = useState("");
 
   const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
   const families = data?.role_families ?? [];
@@ -73,6 +74,24 @@ export default function InterviewKnowledge({ isOwner, onToast }) {
       }
     } catch (e) {
       setError(e?.message || "That could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importBatch(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const out = await postJson("/interview-knowledge", { json: JSON.parse(batch) });
+      setResult(out);
+      onToast?.(`Saved ${out.added} passage${out.added === 1 ? "" : "s"}.`);
+      setBatch("");
+      load.reload();
+    } catch (e) {
+      setError(e instanceof SyntaxError ? "That is not valid JSON." : e?.message || "Not saved.");
     } finally {
       setBusy(false);
     }
@@ -162,6 +181,20 @@ export default function InterviewKnowledge({ isOwner, onToast }) {
       ) : (
         <p className="muted">Only the workspace owner can add to this.</p>
       )}
+      {isOwner ? (
+        <form onSubmit={importBatch} style={{ marginTop: 14 }}>
+          <TextArea
+            label="Import a batch"
+            value={batch}
+            onChange={(e) => setBatch(e.target.value)}
+            rows={4}
+            hint='JSON like {"items": [{"kind", "role_family", "text", "source_url"}]}, up to 100. Each item is checked on its own.'
+          />
+          <button type="submit" disabled={busy || !batch.trim()}>
+            Import batch
+          </button>
+        </form>
+      ) : null}
     </section>
   );
 }

@@ -1,0 +1,124 @@
+{
+ "items": [
+  {
+   "kind": "question",
+   "role_family": "genai_engineer",
+   "text": "How do you evaluate a RAG system in production, covering both the retriever and the generator?",
+   "source_url": "https://www.datacamp.com/blog/rag-interview-questions"
+  },
+  {
+   "kind": "question",
+   "role_family": "genai_engineer",
+   "text": "How do you reduce hallucinations when the retrieved context does not contain the answer?",
+   "source_url": "https://www.datacamp.com/blog/rag-interview-questions"
+  },
+  {
+   "kind": "question",
+   "role_family": "genai_engineer",
+   "text": "When would you choose dense retrieval, sparse retrieval or a hybrid of the two, and what does each cost?",
+   "source_url": "https://www.datacamp.com/blog/rag-interview-questions"
+  },
+  {
+   "kind": "question",
+   "role_family": "genai_engineer",
+   "text": "What are the trade-offs between larger and smaller chunks, and how would you pick a chunking strategy?",
+   "source_url": "https://www.datacamp.com/blog/rag-interview-questions"
+  },
+  {
+   "kind": "question",
+   "role_family": "genai_engineer",
+   "text": "How would you protect a RAG system from prompt injection and from leaking sensitive documents?",
+   "source_url": "https://www.datacamp.com/blog/rag-interview-questions"
+  },
+  {
+   "kind": "question",
+   "role_family": "genai_engineer",
+   "text": "How would you keep a RAG index current when the underlying knowledge changes often?",
+   "source_url": "https://www.datacamp.com/blog/rag-interview-questions"
+  },
+  {
+   "kind": "role_expectation",
+   "role_family": "genai_engineer",
+   "text": "Interviews for AI and ML engineer roles now treat RAG as a standard topic: expect to explain the retriever and generator, how each is evaluated, and where the system fails in production.",
+   "source_url": "https://www.datacamp.com/blog/rag-interview-questions"
+  },
+  {
+   "kind": "answer_pattern",
+   "role_family": "genai_engineer",
+   "text": "A strong RAG answer names the failure mode first (bad retrieval or bad generation), then the metric that would expose it, then the fix and its cost, instead of listing techniques.",
+   "source_url": "https://www.datacamp.com/blog/rag-interview-questions"
+  },
+  {
+   "kind": "question",
+   "role_family": "ml_engineer",
+   "text": "Design an ML system end to end: frame the business problem as an ML task, then data, features, model, evaluation and deployment.",
+   "source_url": "https://www.tryexponent.com/courses/ml-engineer/ml-system-design/mlsd-intro"
+  },
+  {
+   "kind": "process",
+   "role_family": "ml_engineer",
+   "text": "A typical ML engineer loop has a coding round, an ML system design round, an ML concepts round and a behavioural round; the design round runs about 45 minutes.",
+   "source_url": "https://www.tryexponent.com/courses/ml-engineer/ml-engineer-intro/ml-engineer-interview-loop"
+  },
+  {
+   "kind": "answer_pattern",
+   "role_family": "ml_engineer",
+   "text": "Open an ML design answer by clarifying the objective, constraints and success metric before choosing a model; interviewers listen for that framing.",
+   "source_url": "https://www.tryexponent.com/courses/ml-engineer/ml-system-design/mlsd-intro"
+  },
+  {
+   "kind": "role_expectation",
+   "role_family": "ml_engineer",
+   "text": "ML system design is judged on turning a business problem into an ML problem and on reasoning about data, training, evaluation and deployment, not on naming algorithms.",
+   "source_url": "https://www.tryexponent.com/courses/ml-engineer/ml-system-design/mlsd-intro"
+  },
+  {
+   "kind": "process",
+   "role_family": "backend_engineer",
+   "text": "Backend loops commonly run three to five rounds: a screen, coding, system or API design, a database and data modelling discussion, and a behavioural round.",
+   "source_url": "https://www.educative.io/blog/openai-backend-engineer-interview"
+  },
+  {
+   "kind": "question",
+   "role_family": "backend_engineer",
+   "text": "Design a REST API and database schema for a product catalogue, and explain your normalisation choices.",
+   "source_url": "https://www.educative.io/blog/openai-backend-engineer-interview"
+  },
+  {
+   "kind": "question",
+   "role_family": "backend_engineer",
+   "text": "Design a scalable file upload and storage service, including how you would handle failures and retries.",
+   "source_url": "https://www.educative.io/blog/openai-backend-engineer-interview"
+  },
+  {
+   "kind": "role_expectation",
+   "role_family": "backend_engineer",
+   "text": "Senior backend interviews weigh system design most heavily and also look for technical leadership: how you set direction and make decisions that are hard to undo.",
+   "source_url": "https://www.educative.io/blog/openai-backend-engineer-interview"
+  },
+  {
+   "kind": "process",
+   "role_family": "data_scientist",
+   "text": "A data scientist loop usually has a recruiter screen, a SQL or Python screen, a case or take-home, and an onsite of several interviews ending in a behavioural round.",
+   "source_url": "https://www.tryexponent.com/courses/data-science/data-scientist-introduction/data-scientist-interview-loop"
+  },
+  {
+   "kind": "question",
+   "role_family": "data_scientist",
+   "text": "Design an experiment for a product question: how would you choose sample size and handle seasonality, novelty effects and sample ratio mismatch?",
+   "source_url": "https://interviewquery.com/interview-guides/google-data-scientist"
+  },
+  {
+   "kind": "role_expectation",
+   "role_family": "data_scientist",
+   "text": "Case rounds reward structure: clarify the objective, check what data exists and its quality, choose a method, define success metrics and explain the trade-offs.",
+   "source_url": "https://www.tryexponent.com/courses/data-science/data-scientist-introduction/data-scientist-interview-loop"
+  },
+  {
+   "kind": "question",
+   "role_family": "data_scientist",
+   "text": "Write a SQL query using window functions, then explain how you would validate that its result is correct.",
+   "source_url": "https://interviewquery.com/interview-guides/google-data-scientist"
+  }
+ ]
+}
