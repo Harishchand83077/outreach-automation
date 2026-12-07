@@ -5773,3 +5773,21 @@ recruiter would read the same verified scores, by written weights and must-have 
 call, so the lenses can differ about what matters but not about the evidence, and a lens with under
 half its weight quoted says "not enough evidence". It is a practice estimate and never predicts an
 offer. **Rollback:** revert this change; no migration.
+
+## ADR-107 — Interviewer personas from stored material, and sentence-by-sentence speech
+
+**Context.** The mock should feel like *this* company's interviewer and should not leave the
+candidate listening to silence.
+
+**Decision.** (1) At session start the app derives a short **brief** from cited stored material
+only: how this company's loop reportedly runs, which competencies its passages stress, and what the
+named interviewer's card says they write about. It is kept in `mock_sessions.cursor["brief"]` (no
+migration), shown to the phrasing model as fenced, labelled data that may change tone and emphasis
+but never add facts, and is empty when nothing is known, so a generic interviewer stays generic.
+The plan, probes and scoring are app code and never read it. The competencies the company's
+material stresses are also asked about first (`focus_from`, `build_plan(focus=...)`). (2) Spoken
+sessions give the model **0.9 s** (text sessions 1.6 s) before the plain line is used. (3) In the
+browser a line is spoken **a sentence at a time**: the first starts at once and the rest queue, and
+a voice installed on the device is preferred over a network one (`sentences`, `pickVoice`). True
+token streaming from the model is not built: the router returns whole structured answers, and the
+deterministic line already covers the slow case. **Rollback:** revert; no migration.
