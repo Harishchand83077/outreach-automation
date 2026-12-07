@@ -405,6 +405,7 @@ def build_plan(
     avoid: set[str] | None = None,
     pressure: str = "neutral",
     reported: list[SeedQuestion] | None = None,
+    focus: tuple[str, ...] = (),
 ) -> list[PlanItem]:
     """An ordered, timed plan from the pack. Deterministic: the same inputs give the same plan.
 
@@ -456,6 +457,8 @@ def build_plan(
         )
         remaining -= gap_min
     picked = [s for s in seeds if s.prompt != "Walk me through your background in two minutes."]
+    # What this company's stored material stresses is asked about first (stable otherwise).
+    picked = sorted(picked, key=lambda q: 0 if q.competency in focus else 1)
     # Questions candidates reported for this company or role come first (ADR-105), never repeated.
     asked = {p.prompt for p in picked}
     front = [
@@ -866,3 +869,41 @@ def capture_checklist(
             }
         )
     return items
+
+
+# --------------------------------------------------------------------------- interviewer persona
+
+
+def focus_from(tags: list[str | None], comps: tuple[str, ...], *, top: int = 2) -> tuple[str, ...]:
+    """The competencies this company's stored passages stress most, among this round's own."""
+    counts: dict[str, int] = {}
+    for t in tags:
+        if t in comps:
+            counts[t] = counts.get(t, 0) + 1
+    ranked = sorted(counts, key=lambda c: (-counts[c], c))
+    return tuple(ranked[:top])
+
+
+def persona_brief(
+    *,
+    company: str | None,
+    process: str | None,
+    focus_names: list[str],
+    interviewer: str | None,
+    interviewer_lines: list[str],
+) -> str:
+    """A short, plain description of who is interviewing, from stored and cited material only.
+
+    It is background for the phrasing model, shown fenced and labelled as data. It can change
+    tone and emphasis; the plan, the probes and the scoring are app code and never read it.
+    Empty when nothing is known, so a generic interviewer stays generic instead of invented.
+    """
+    parts: list[str] = []
+    if company and process:
+        parts.append(f"At {company} the loop reportedly runs like this: {process[:240]}")
+    if focus_names:
+        parts.append(f"Material about this company stresses: {', '.join(focus_names)}.")
+    if interviewer and interviewer_lines:
+        topics = "; ".join(x[:120] for x in interviewer_lines[:2])
+        parts.append(f"{interviewer} is known for: {topics}")
+    return " ".join(parts)[:700]

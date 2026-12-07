@@ -73,18 +73,67 @@ export function createListener({ lang = "en-IN", origin = Date.now(), onInterim,
   };
 }
 
+/** Split a line into sentences so the first can be spoken while the rest queue. Pure. */
+export function sentences(text) {
+  const parts = String(text ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(/(?<=[.!?])\s+/)
+    .filter(Boolean);
+  // Keep very short fragments with their neighbour so speech does not stutter.
+  const out = [];
+  for (const part of parts) {
+    if (out.length && out[out.length - 1].length < 25) out[out.length - 1] += ` ${part}`;
+    else out.push(part);
+  }
+  return out;
+}
+
+/** Prefer a voice installed on this device (no network round trip) that matches the language. Pure. */
+export function pickVoice(voices, lang) {
+  const base = String(lang).split("-")[0].toLowerCase();
+  const matches = (voices ?? []).filter((v) => String(v.lang).toLowerCase().startsWith(base));
+  return (
+    matches.find((v) => v.localService && String(v.lang).toLowerCase() === String(lang).toLowerCase()) ||
+    matches.find((v) => v.localService) ||
+    matches[0] ||
+    null
+  );
+}
+
+/**
+ * Speak a line sentence by sentence: the first sentence starts at once and the rest are queued, so
+ * a long question does not wait for the whole thing to be synthesised. `onEnd` fires once, after
+ * the last sentence (or if speech is unavailable or fails).
+ */
 export function speak(text, { onEnd, lang = "en-IN" } = {}) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     onEnd?.();
     return;
   }
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = lang;
-  utterance.rate = 1.02;
-  utterance.onend = () => onEnd?.();
-  utterance.onerror = () => onEnd?.();
-  window.speechSynthesis.speak(utterance);
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  const parts = sentences(text);
+  if (!parts.length) {
+    onEnd?.();
+    return;
+  }
+  const voice = pickVoice(synth.getVoices?.(), lang);
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    onEnd?.();
+  };
+  parts.forEach((part, index) => {
+    const utterance = new SpeechSynthesisUtterance(part);
+    utterance.lang = lang;
+    utterance.rate = 1.02;
+    if (voice) utterance.voice = voice;
+    if (index === parts.length - 1) utterance.onend = finish;
+    utterance.onerror = finish;
+    synth.speak(utterance);
+  });
 }
 
 export function stopSpeaking() {
