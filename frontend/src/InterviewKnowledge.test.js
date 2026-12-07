@@ -14,3 +14,13 @@ describe("coverageLine", () => {
     expect(coverageLine(undefined)).toEqual([]);
   });
 });
+
+import { verdictLabel } from "./Interviews";
+
+describe("verdictLabel", () => {
+  it("names each verdict in plain words", () => {
+    expect(verdictLabel("lean_yes")).toBe("Leans yes");
+    expect(verdictLabel("not_enough_evidence")).toBe("Not enough evidence");
+    expect(verdictLabel("bogus")).toBe("Unknown");
+  });
+});

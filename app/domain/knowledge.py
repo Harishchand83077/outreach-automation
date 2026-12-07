@@ -9,7 +9,6 @@ when a pack or a mock session needs it.
 What this module refuses, by construction:
 
 - a passage with no http(s) source (nothing uncited is stored, hard rule 6's cousin);
-- anything from a host the project never reads (LinkedIn, hard rule 4);
 - personal contact details (emails and phone numbers are redacted before storage);
 - text about a person's protected attributes (the interview sensitive filter is reused).
 
@@ -35,8 +34,10 @@ KINDS = (
     "answer_pattern",  # how strong answers to this kind of question are built
 )
 
-#: Hosts whose pages this project never reads or stores (hard rule 4 and provider terms).
-BLOCKED_HOSTS = ("linkedin.com", "licdn.com")
+#: Hosts whose pages are never stored. Empty since ADR-106: the owner lifted the LinkedIn refusal
+#: for pages they read themselves in their own browser. The app and worker still never fetch any
+#: page (a source test asserts it); this module only checks an address the owner supplied.
+BLOCKED_HOSTS: tuple[str, ...] = ()
 
 MAX_PASSAGE_CHARS = 900
 MIN_PASSAGE_CHARS = 25

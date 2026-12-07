@@ -5751,3 +5751,25 @@ needs it. (5) A paid realtime voice provider, which still needs the owner's key 
 
 **Rollback.** `alembic downgrade c38f5a1e7d92` drops the table; every passage can be re-saved from
 the address it cites.
+
+## ADR-106 — Owner-supervised capture, LinkedIn included; evaluator lenses
+
+**Context.** The owner instructed (2026-12-07) that company-specific knowledge be captured with their
+own Claude in Chrome just before an interview, from any site they log in to, LinkedIn included, and
+stored so the knowledge base grows company by company.
+
+**Decision.** (1) Capture is a **person-supervised, one-page-at-a-time** act in the owner's own
+browser: Claude reads a page the owner has open or has asked for, saves a short paraphrase with its
+address through the owner-only API. The app and the worker still fetch nothing (unchanged); hard
+rule 4 is narrowed accordingly in CLAUDE.md and the importer's LinkedIn refusal is removed. Not
+allowed: bulk crawling, logging in for the owner, driving LinkedIn's own pages in loops, and
+storing a page's text verbatim (passages are short paraphrases). LinkedIn's and Glassdoor's terms
+restrict automated access; the owner has accepted that account risk, and it is recorded here so it
+is a decision, not a surprise. (2) `GET /interviews/{id}/capture-checklist` lists which pages are
+worth reading for that interview, given what is already stored for that company; it fetches
+nothing. (3) Evaluator lenses: the report also shows how a hiring manager, a bar-raiser and a
+recruiter would read the same verified scores, by written weights and must-have floors
+(`domain.interview.LENSES`). It is arithmetic over the existing scorecard, with no extra model
+call, so the lenses can differ about what matters but not about the evidence, and a lens with under
+half its weight quoted says "not enough evidence". It is a practice estimate and never predicts an
+offer. **Rollback:** revert this change; no migration.

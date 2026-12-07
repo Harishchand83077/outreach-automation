@@ -719,3 +719,150 @@ def confidence_for(n_quotes: int, n_candidate_turns: int) -> str:
     if n_quotes >= 2:
         return "medium"
     return "low"
+
+
+# --------------------------------------------------------------------------- evaluator lenses
+
+
+@dataclass(frozen=True)
+class Lens:
+    id: str
+    name: str
+    #: What this evaluator listens for, in a sentence a person can check.
+    looks_for: str
+    weights: dict[str, float]
+    #: Competencies that must reach the given score or the verdict cannot be a yes.
+    must: dict[str, int]
+    strong: float
+    lean_yes: float
+    lean_no: float
+
+
+LENSES: tuple[Lens, ...] = (
+    Lens(
+        "hiring_manager",
+        "Hiring manager",
+        "Whether you can own the work: personal scope, measured outcomes, and sound trade-offs.",
+        {"ownership": 2.0, "tradeoffs": 1.5},
+        {"ownership": 3},
+        4.0,
+        3.3,
+        2.5,
+    ),
+    Lens(
+        "bar_raiser",
+        "Bar-raiser",
+        "Whether you raise the team's level: depth in trade-offs, clear thinking and honest limits.",
+        {"tradeoffs": 2.0, "communication": 1.5, "ownership": 1.5},
+        {"tradeoffs": 3},
+        4.3,
+        3.7,
+        2.8,
+    ),
+    Lens(
+        "recruiter",
+        "Recruiter screen",
+        "Whether you are clear, concise and easy to put in front of the team.",
+        {"communication": 2.0},
+        {"communication": 3},
+        3.8,
+        3.2,
+        2.4,
+    ),
+)
+
+_MIN_COVERAGE = 0.5
+
+
+def lens_views(scorecard: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same verified scores, read the way three different evaluators would weigh them.
+
+    Pure arithmetic over the scorecard; no model is asked again, so the three views cannot
+    disagree about the evidence, only about what matters. A lens needs at least half of its
+    weight backed by quoted scores, otherwise it says there is not enough evidence. This is a
+    practice estimate under written weights; it never predicts an offer.
+    """
+    scored = {r["competency"]: r["score"] for r in scorecard if r.get("score") is not None}
+    names = {r["competency"]: r.get("name", r["competency"]) for r in scorecard}
+    out: list[dict[str, Any]] = []
+    for lens in LENSES:
+        weight_of = {c: lens.weights.get(c, 1.0) for c in names}
+        total = sum(weight_of.values()) or 1.0
+        have = sum(w for c, w in weight_of.items() if c in scored)
+        view: dict[str, Any] = {
+            "lens": lens.id,
+            "name": lens.name,
+            "looks_for": lens.looks_for,
+            "coverage": round(have / total, 2),
+        }
+        if have / total < _MIN_COVERAGE:
+            out.append({**view, "verdict": "not_enough_evidence", "score": None, "blockers": []})
+            continue
+        mean = sum(scored[c] * weight_of[c] for c in scored) / have
+        blockers = [
+            names.get(c, c) for c, floor in lens.must.items() if c in scored and scored[c] < floor
+        ]
+        if blockers or mean < lens.lean_no:
+            verdict = "no" if mean < lens.lean_no else "lean_no"
+        elif mean >= lens.strong:
+            verdict = "strong_yes"
+        elif mean >= lens.lean_yes:
+            verdict = "lean_yes"
+        else:
+            verdict = "lean_no"
+        out.append({**view, "verdict": verdict, "score": round(mean, 2), "blockers": blockers})
+    return out
+
+
+# --------------------------------------------------------------------------- capture checklist
+
+
+def capture_checklist(
+    *,
+    company: str,
+    domain: str | None,
+    role_title: str,
+    interviewers: list[str],
+    held: dict[str, int],
+) -> list[dict[str, str]]:
+    """Which pages to read for this interview, given what the knowledge base already holds.
+
+    The owner's own Claude in Chrome follows this list one page at a time, in the owner's own
+    browser, on their instruction (ADR-105/106). Nothing here fetches anything.
+    """
+    q = company.replace(" ", "%20")
+    r = role_title.replace(" ", "%20")
+    items: list[dict[str, str]] = []
+    if not held.get("process"):
+        items.append(
+            {
+                "kind": "process",
+                "why": "How this company's interview loop runs.",
+                "open": f"https://www.glassdoor.com/Search/results.htm?keyword={q}%20interview",
+            }
+        )
+    if not held.get("question"):
+        items.append(
+            {
+                "kind": "question",
+                "why": f"Questions reported for {role_title}.",
+                "open": f"https://www.google.com/search?q={q}+{r}+interview+questions",
+            }
+        )
+    if not held.get("company_insight"):
+        for why, url in (
+            ("What the company does and its stack.", f"https://{domain}" if domain else ""),
+            ("Engineering blog or product news.", f"https://{domain}/blog" if domain else ""),
+            ("The company's own page.", f"https://www.linkedin.com/company/{q}"),
+        ):
+            if url:
+                items.append({"kind": "company_insight", "why": why, "open": url})
+    for name in interviewers[:3]:
+        items.append(
+            {
+                "kind": "company_insight",
+                "why": f"What {name} writes or talks about (public pages only).",
+                "open": f"https://www.google.com/search?q={name.replace(' ', '+')}+{q}",
+            }
+        )
+    return items

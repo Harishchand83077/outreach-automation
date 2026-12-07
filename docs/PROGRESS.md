@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S32 - lenses and capture checklist - 2026-12-07.** ADR-106. The report shows how a hiring manager, a bar-raiser and a recruiter would weigh the same quoted scores (arithmetic, no extra model call). `GET /interviews/{id}/capture-checklist` lists pages worth reading for a company before an interview. Hard rule 4 narrowed on the owner's instruction: owner-supervised, one page at a time, LinkedIn included for the knowledge base; the app and worker still fetch nothing. No migration; seed batch in `data/interview_knowledge/`.
+
 **S31 - interview knowledge base - 2026-12-07. `needs-human` (migration).** ADR-105. Cited passages (`interview_knowledge`, migration `d49b2c6f8e13`, rollback `alembic downgrade c38f5a1e7d92`) feed the prep pack and the mock's plan; owner-only form on the Interviews screen; no crawler, LinkedIn refused, contact details redacted. The model's polish of a spoken line now has a 1.6 s budget. **The base starts empty: it is only as good as what you save into it** (one page at a time, with its address). Next: evaluation lenses, interviewer personas from the stored passages, sentence-by-sentence speech. Redeploy API and dashboard and run the migration.
 
 **S30 - owner-only persona editing - 2026-12-02.** ADR-104. Campaign screen has an Edit persona form (owner only); the API refuses persona changes from admins (booking link alone stays admin, ADR-097). No migration. Redeploy API and dashboard.

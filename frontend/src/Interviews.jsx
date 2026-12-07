@@ -207,6 +207,44 @@ function ScoreRow({ row }) {
   );
 }
 
+const VERDICTS = {
+  strong_yes: "Strong yes",
+  lean_yes: "Leans yes",
+  lean_no: "Leans no",
+  no: "No",
+  not_enough_evidence: "Not enough evidence",
+};
+
+export function verdictLabel(verdict) {
+  return VERDICTS[verdict] ?? "Unknown";
+}
+
+function Lenses({ lenses }) {
+  if (!lenses?.length) return null;
+  return (
+    <section className="card" style={{ marginBottom: 14 }}>
+      <h3>How different interviewers would read this</h3>
+      <p className="muted">
+        The same quoted evidence, weighed three ways. A practice estimate, never a prediction of an
+        offer.
+      </p>
+      <ul>
+        {lenses.map((lens) => (
+          <li key={lens.lens} style={{ marginBottom: 6 }}>
+            <strong>{lens.name}</strong>: {verdictLabel(lens.verdict)}
+            {lens.score !== null && lens.score !== undefined ? ` (${lens.score} of 5)` : ""}
+            <br />
+            <span className="muted">
+              {lens.looks_for}
+              {lens.blockers?.length ? ` Held back by: ${lens.blockers.join(", ")}.` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function ReportView({ sessionId }) {
   const [data, load] = useLoad(() => getJson(`/mock-sessions/${sessionId}/report`), [sessionId]);
   useEffect(() => {
@@ -222,6 +260,15 @@ function ReportView({ sessionId }) {
     return <p className="muted">Scoring your session. This takes a moment and refreshes itself.</p>;
   }
   const r = data.report;
+  return (
+    <>
+      <Lenses lenses={data.lenses} />
+      <ReportBody r={r} />
+    </>
+  );
+}
+
+function ReportBody({ r }) {
   return (
     <div>
       <section className="card" style={{ marginBottom: 14 }}>

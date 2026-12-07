@@ -289,10 +289,16 @@ class TestKnowledgeBase:
         )
         assert started.status_code in (200, 201), started.text
 
-    async def test_uncited_and_linkedin_passages_are_refused_with_reasons(self, api, owner):
-        body = self._save(api, owner, source_url="https://www.linkedin.com/in/someone").json()
-        assert body["added"] == 0 and "LinkedIn" in body["refused"][0]["reason"]
-        assert self._save(api, owner, source_url="").status_code in (201, 422)
+    async def test_an_uncited_passage_is_refused_with_a_reason(self, api, owner):
+        body = self._save(api, owner, source_url="not a web address").json()
+        assert body["added"] == 0 and body["refused"][0]["reason"]
+
+    async def test_the_capture_checklist_asks_for_what_is_missing(self, api, owner):
+        iv = _create(api, owner)
+        items = api.get(f"/api/v1/interviews/{iv['id']}/capture-checklist", headers=owner).json()[
+            "items"
+        ]
+        assert {"process", "question", "company_insight"} <= {i["kind"] for i in items}
 
     async def test_only_the_owner_can_change_knowledge(self, api, member):
         response = api.post(
