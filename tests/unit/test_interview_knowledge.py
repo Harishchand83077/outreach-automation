@@ -185,3 +185,43 @@ class TestCaptureChecklist:
         )
         assert {i["kind"] for i in empty} == {"process", "question", "company_insight"}
         assert all(i["open"].startswith("https://") for i in empty)
+
+
+class TestPersona:
+    def test_focus_is_what_the_companys_material_stresses_within_this_round(self):
+        from app.domain.interview import focus_from
+
+        tags = ["tradeoffs", "tradeoffs", "ownership", None, "astrology"]
+        assert focus_from(tags, ("ownership", "tradeoffs", "communication")) == (
+            "tradeoffs",
+            "ownership",
+        )
+
+    def test_focus_questions_are_asked_before_others(self):
+        pb = playbook_for("genai_engineer")
+        comps = {s.competency for s in pb.seeds}
+        target = sorted(comps)[-1]
+        plan = build_plan(
+            pb=pb, round_type="hiring_manager", minutes=45, claims=[], gaps=[], focus=(target,)
+        )
+        questions = [i for i in plan if i.key.startswith("q")]
+        if any(i.competency == target for i in questions):
+            assert questions[0].competency == target
+
+    def test_the_brief_says_only_what_is_known_and_is_empty_otherwise(self):
+        from app.domain.interview import persona_brief
+
+        assert (
+            persona_brief(
+                company=None, process=None, focus_names=[], interviewer=None, interviewer_lines=[]
+            )
+            == ""
+        )
+        text = persona_brief(
+            company="Acme",
+            process="Recruiter call then a take-home.",
+            focus_names=["Trade-offs"],
+            interviewer="Priya",
+            interviewer_lines=["writes about evaluation harnesses"],
+        )
+        assert "Acme" in text and "take-home" in text and "Priya" in text and len(text) <= 700

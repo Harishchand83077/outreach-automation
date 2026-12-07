@@ -24,7 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import queue
-from app.db.models import Interview, MockSession, MockTurn
+from app.db.models import Interview, Interviewer, MockSession, MockTurn
 from app.db.queue import JobKind
 from app.db.repo import OrgContext
 from app.domain.interview import (
@@ -34,6 +34,8 @@ from app.domain.interview import (
     SeedQuestion,
     Turn,
     build_plan,
+    focus_from,
+    persona_brief,
     pick_probe,
     playbook_for,
     round_competencies,
@@ -45,6 +47,8 @@ from app.services.interview import knowledge as kb
 #: The most a spoken turn may wait for the model to polish a line. Past it the deterministic line
 #: is spoken at once: a slightly plainer question now beats a natural one after a pause (ADR-105).
 PHRASE_BUDGET_S = 1.6
+#: Spoken sessions wait less: the candidate is listening to silence while this runs.
+PHRASE_BUDGET_VOICE_S = 0.9
 MAX_ANSWER_CHARS = 6000
 PERSONAS = ("warm", "neutral", "sceptical")
 CLOSING = "Thanks, that is everything I had. We will stop here."
@@ -69,7 +73,15 @@ def _item(plan: list[dict[str, Any]], i: int) -> PlanItem:
     return PlanItem(**plan[i])
 
 
-async def _phrase(router: Router | None, *, base: str, persona: str, last_answer: str) -> str:
+async def _phrase(
+    router: Router | None,
+    *,
+    base: str,
+    persona: str,
+    last_answer: str,
+    brief: str = "",
+    budget: float = PHRASE_BUDGET_S,
+) -> str:
     """Polish the deterministic wording. Any failure returns `base` unchanged."""
     if router is None:
         return base
@@ -86,7 +98,7 @@ async def _phrase(router: Router | None, *, base: str, persona: str, last_answer
                 ),
                 user=f"<<<LAST_ANSWER\n{last_answer[:800].replace('>>>', ' ')}\n>>>\nLine: {base}",
             ),
-            timeout=PHRASE_BUDGET_S,
+            timeout=budget,
         )
         text = out.utterance.strip()
         return text if 3 <= len(text) <= 400 else base
@@ -168,7 +180,36 @@ async def start(
         for h in hits
         if h.kind == "question" and comps
     ]
+    people = (
+        (
+            await session.scalars(
+                select(Interviewer).where(
+                    Interviewer.interview_id == interview.id,
+                    Interviewer.org_id == ctx.org_id,
+                    Interviewer.deleted_at.is_(None),
+                )
+            )
+        ).all()
+        if interview
+        else []
+    )
+    mine = [
+        h
+        for h in hits
+        if interview and interview.company_domain and h.company_domain == interview.company_domain
+    ]
+    focus = focus_from([h.competency for h in mine], comps)
+    process = next((h.text for h in mine if h.kind == "process"), None)
+    lead = next((p for p in people if p.card), None)
+    brief = persona_brief(
+        company=interview.company_name if interview else None,
+        process=process,
+        focus_names=[pb.name_of(c) for c in focus],
+        interviewer=lead.name if lead else None,
+        interviewer_lines=[str(c.get("text", "")) for c in ((lead.card if lead else None) or [])],
+    )
     plan = build_plan(
+        focus=focus,
         reported=reported,
         pb=pb,
         round_type=round_type,
@@ -186,7 +227,7 @@ async def start(
         mode=mode,
         persona=persona,
         plan=_plan_dicts(plan),
-        cursor={"item": 0, "probes": []},
+        cursor={"item": 0, "probes": [], "brief": brief},
         minutes=minutes,
         rubric_version=pb.version,
         status="active",
@@ -197,7 +238,14 @@ async def start(
     first = plan[0]
     who = f" with {interview.company_name}" if interview else ""
     base = f"Hi, thanks for joining. This is a practice {round_type.replace('_', ' ')} round{who}. {first.seed}"
-    text = await _phrase(router, base=base, persona=persona, last_answer="")
+    text = await _phrase(
+        router,
+        base=base,
+        persona=persona,
+        last_answer="",
+        brief=brief,
+        budget=PHRASE_BUDGET_VOICE_S if mode == "voice" else PHRASE_BUDGET_S,
+    )
     await _append(session, ctx, ms, "interviewer", text, first.key)
     return ms, text
 
@@ -245,7 +293,22 @@ async def answer(
         cur["probes"] = [*cur.get("probes", []), probe.value]
         base, key = PROBE_TEXT[probe], item.key
 
-    utter = base if done else await _phrase(router, base=base, persona=ms.persona, last_answer=text)
+    utter = (
+        base
+        if done
+        else await _phrase(
+            router,
+            base=base,
+            persona=ms.persona,
+            last_answer=text,
+            brief=str(cur.get("brief", "")),
+            budget=(
+                PHRASE_BUDGET_VOICE_S
+                if ms.mode == "voice" or seconds_spoken is not None
+                else PHRASE_BUDGET_S
+            ),
+        )
+    )
     await _append(session, ctx, ms, "interviewer", utter, key)
     ms.cursor = cur  # reassigned so the JSONB change is detected
     return Reply(text=utter, done=done, plan_item=key)
