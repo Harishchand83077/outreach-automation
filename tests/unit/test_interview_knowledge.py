@@ -28,13 +28,10 @@ class TestWhatMayEnter:
         assert k.check(_p(source_url="not a url"))[1]
         assert k.check(_p(source_url="ftp://example.com/x"))[1]
 
-    def test_linkedin_is_refused_whatever_the_subdomain(self):
-        for url in ("https://www.linkedin.com/in/x", "https://in.linkedin.com/jobs/1"):
-            out, why = k.check(_p(source_url=url))
-            assert out is None and "LinkedIn" in why
-
-    def test_a_lookalike_host_is_not_blocked(self):
-        assert k.check(_p(source_url="https://notlinkedin.com/p"))[1] is None
+    def test_a_linkedin_address_is_accepted_as_a_source_only(self):
+        """ADR-106: the owner reads the page; storing its address is allowed. Nothing fetches it."""
+        out, why = k.check(_p(source_url="https://www.linkedin.com/company/acme"))
+        assert why is None and out is not None
 
     def test_contact_details_are_redacted_before_storage(self):
         out, _ = k.check(
@@ -134,3 +131,57 @@ class TestReportedQuestionsReachThePlan:
             avoid={reported[0].prompt},
         )
         assert not any("support bot that hallucinates" in i.seed for i in again)
+
+
+class TestLenses:
+    def _card(self, **scores):
+        return [
+            {"competency": c, "name": c.title(), "score": v, "not_enough_evidence": v is None}
+            for c, v in scores.items()
+        ]
+
+    def test_three_lenses_read_the_same_scores_differently(self):
+        from app.domain.interview import lens_views
+
+        views = {
+            v["lens"]: v for v in lens_views(self._card(ownership=4, communication=2, tradeoffs=4))
+        }
+        assert views["hiring_manager"]["verdict"] in ("lean_yes", "strong_yes")
+        assert views["recruiter"]["verdict"] in ("lean_no", "no")
+        assert "Communication" in views["recruiter"]["blockers"]
+
+    def test_a_must_have_below_its_floor_blocks_a_yes(self):
+        from app.domain.interview import lens_views
+
+        card = self._card(ownership=2, communication=5, tradeoffs=5)
+        hm = next(v for v in lens_views(card) if v["lens"] == "hiring_manager")
+        assert hm["verdict"] == "lean_no" and hm["blockers"] == ["Ownership"]
+
+    def test_without_enough_quoted_scores_it_says_so(self):
+        from app.domain.interview import lens_views
+
+        for v in lens_views(self._card(ownership=None, communication=None, tradeoffs=5)):
+            assert v["verdict"] == "not_enough_evidence" and v["score"] is None
+
+
+class TestCaptureChecklist:
+    def test_it_asks_only_for_what_is_missing(self):
+        from app.domain.interview import capture_checklist
+
+        full = capture_checklist(
+            company="Acme",
+            domain="acme.example",
+            role_title="ML Engineer",
+            interviewers=[],
+            held={"process": 2, "question": 3, "company_insight": 1},
+        )
+        assert full == []
+        empty = capture_checklist(
+            company="Acme",
+            domain="acme.example",
+            role_title="ML Engineer",
+            interviewers=["Priya Rao"],
+            held={},
+        )
+        assert {i["kind"] for i in empty} == {"process", "question", "company_insight"}
+        assert all(i["open"].startswith("https://") for i in empty)

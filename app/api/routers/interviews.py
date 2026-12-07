@@ -37,7 +37,9 @@ from app.domain.interview import (
     ROUND_TYPES,
     IllegalInterviewTransition,
     InterviewStatus,
+    capture_checklist,
     infer_role_family,
+    lens_views,
     playbook_for,
     sensitive_hit,
 )
@@ -572,7 +574,13 @@ async def get_report(
     ms = await _ms_or_404(session, user, session_id)
     if ms.status != "scored" or ms.report is None:
         return {"ready": False, "status": ms.status}
-    return {"ready": True, "status": ms.status, "report": ms.report}
+    scorecard = (ms.report or {}).get("scorecard") or []
+    return {
+        "ready": True,
+        "status": ms.status,
+        "report": ms.report,
+        "lenses": lens_views(scorecard),
+    }
 
 
 # --------------------------------------------------------------------------- progress and drills
@@ -727,3 +735,40 @@ async def delete_knowledge(
     if not await kb_service.remove(session, user.ctx, passage_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such passage.")
     await session.commit()
+
+
+@router.get("/interviews/{interview_id}/capture-checklist")
+async def checklist(interview_id: uuid.UUID, user: CurrentUserDep, session: SessionDep) -> Any:
+    """Pages worth reading before this interview, given what is already stored. Fetches nothing."""
+    iv = await session.scalar(
+        select(Interview).where(Interview.id == interview_id, Interview.org_id == user.org_id)
+    )
+    if iv is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Interview not found.")
+    people = (
+        await session.scalars(
+            select(Interviewer.name).where(
+                Interviewer.interview_id == iv.id, Interviewer.deleted_at.is_(None)
+            )
+        )
+    ).all()
+    mine = await kb_service.search(
+        session,
+        user.ctx,
+        role_family=iv.role_family,
+        company_domain=iv.company_domain,
+        round_type=None,
+    )
+    held: dict[str, int] = {}
+    for h in mine:
+        if iv.company_domain and h.company_domain == iv.company_domain:
+            held[h.kind] = held.get(h.kind, 0) + 1
+    return {
+        "items": capture_checklist(
+            company=iv.company_name,
+            domain=iv.company_domain,
+            role_title=iv.role_title,
+            interviewers=list(people),
+            held=held,
+        )
+    }
