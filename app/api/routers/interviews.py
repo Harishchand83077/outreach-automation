@@ -31,6 +31,7 @@ from app.db.models import (
     RubricScore,
 )
 from app.db.queue import JobKind
+from app.domain import knowledge as kdomain
 from app.domain.interview import (
     ROLE_FAMILIES,
     ROUND_TYPES,
@@ -40,6 +41,7 @@ from app.domain.interview import (
     playbook_for,
     sensitive_hit,
 )
+from app.services.interview import knowledge as kb_service
 from app.services.interview import pack as pack_service
 from app.services.interview import session as mock
 from app.services.llm.router import build_router
@@ -631,3 +633,97 @@ async def practice_done(
     row.done_at = datetime.now(tz=UTC)
     await session.commit()
     return {"done": True}
+
+
+# --------------------------------------------------------------------------- knowledge (ADR-105)
+
+
+class PassageBody(BaseModel):
+    kind: str
+    role_family: str
+    text: str = Field(min_length=1, max_length=20_000)
+    source_url: str = Field(min_length=1, max_length=2000)
+    company_domain: str | None = Field(default=None, max_length=253)
+    round_type: str | None = None
+    competency: str | None = Field(default=None, max_length=40)
+    source_name: str | None = Field(default=None, max_length=60)
+
+
+class KnowledgeIn(BaseModel):
+    """Pasted text is split into passages here; each is cleaned and checked on its own."""
+
+    items: list[PassageBody] = Field(min_length=1, max_length=kdomain.MAX_BATCH)
+
+
+def _owner(user: Any) -> None:
+    if getattr(user, "role", None) != "owner":
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Only the workspace owner can change interview knowledge."
+        )
+
+
+@router.post("/interview-knowledge", status_code=status.HTTP_201_CREATED)
+async def add_knowledge(body: KnowledgeIn, user: CurrentUserDep, session: SessionDep) -> Any:
+    """Save passages the owner read, each with the address it came from. Owner only.
+
+    There is no crawler behind this: a passage exists because a person saved it. Long text is cut
+    into passages; emails and phone numbers are redacted; LinkedIn addresses are refused.
+    """
+    _owner(user)
+    items: list[kdomain.PassageIn] = []
+    for b in body.items:
+        for piece in kdomain.chunk(b.text) or [b.text]:
+            items.append(
+                kdomain.PassageIn(
+                    kind=b.kind,
+                    role_family=b.role_family,
+                    text=piece,
+                    source_url=b.source_url,
+                    company_domain=b.company_domain,
+                    round_type=b.round_type,
+                    competency=b.competency,
+                    source_name=b.source_name,
+                )
+            )
+    result = await kb_service.add(session, user.ctx, items[: kdomain.MAX_BATCH * 5])
+    await session.commit()
+    return {"added": result.added, "duplicates": result.duplicates, "refused": result.refused}
+
+
+@router.get("/interview-knowledge/coverage")
+async def knowledge_coverage(user: CurrentUserDep, session: SessionDep) -> Any:
+    return {
+        **await kb_service.coverage(session, user.ctx),
+        "kinds": list(kdomain.KINDS),
+        "role_families": list(ROLE_FAMILIES),
+    }
+
+
+@router.get("/interview-knowledge")
+async def search_knowledge(
+    user: CurrentUserDep,
+    session: SessionDep,
+    role_family: str,
+    company_domain: str | None = None,
+    round_type: str | None = None,
+    q: str = "",
+) -> Any:
+    hits = await kb_service.search(
+        session,
+        user.ctx,
+        role_family=role_family,
+        company_domain=kdomain.normalise_domain(company_domain),
+        round_type=round_type,
+        query=q,
+    )
+    return {"passages": [h.__dict__ for h in hits]}
+
+
+@router.delete("/interview-knowledge/{passage_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_knowledge(
+    passage_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> None:
+    _owner(user)
+    if not await kb_service.remove(session, user.ctx, passage_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such passage.")
+    await session.commit()

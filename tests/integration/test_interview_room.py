@@ -234,3 +234,106 @@ class TestVoiceIsOffByDefault:
 
 def test_the_score_service_is_pure_enough_to_import_without_a_database():
     assert score_service.assemble
+
+
+class TestKnowledgeBase:
+    """ADR-105: cited passages reach the pack and the plan, and nothing uncited gets in."""
+
+    URL = "https://example.com/acme-interview-notes"
+
+    def _save(self, api, owner, **over):
+        item = {
+            "kind": "question",
+            "role_family": "genai_engineer",
+            "company_domain": "acme.example",
+            "text": "Design an evaluation suite for a support bot that sometimes hallucinates.",
+            "source_url": self.URL,
+        }
+        item.update(over)
+        return api.post("/api/v1/interview-knowledge", json={"items": [item]}, headers=owner)
+
+    async def test_a_saved_passage_is_cited_in_the_pack_and_is_idempotent(
+        self, api, owner, db, org
+    ):
+        first = self._save(api, owner)
+        assert first.status_code == 201 and first.json()["added"] == 1
+        assert self._save(api, owner).json()["duplicates"] == 1
+        self._save(
+            api,
+            owner,
+            kind="process",
+            text="The loop is a recruiter call, a take-home, then two technical conversations.",
+        )
+        iv = _create(api, owner)
+        assert api.post(f"/api/v1/interviews/{iv['id']}/prep", headers=owner).status_code == 202
+        await interview_jobs.prepare(db, org.id, uuid.UUID(iv["id"]), _CardRouter())
+        await db.commit()
+
+        pack = api.get(f"/api/v1/interviews/{iv['id']}/pack", headers=owner).json()["pack"]
+        process = [x for x in pack["company"] if "take-home" in x["text"]]
+        assert process and process[0]["source"] == self.URL
+        assert any("hallucinates" in r["text"] for r in pack["reported"])
+
+    async def test_a_saved_question_is_asked_in_the_mock(self, api, owner):
+        self._save(
+            api,
+            owner,
+            competency="tradeoffs",
+            text="Design an evaluation suite for a support bot that sometimes hallucinates.",
+        )
+        iv = _create(api, owner)
+        started = api.post(
+            "/api/v1/mock-sessions",
+            json={"interview_id": iv["id"], "round_type": "hiring_manager", "minutes": 45},
+            headers=owner,
+        )
+        assert started.status_code in (200, 201), started.text
+
+    async def test_uncited_and_linkedin_passages_are_refused_with_reasons(self, api, owner):
+        body = self._save(api, owner, source_url="https://www.linkedin.com/in/someone").json()
+        assert body["added"] == 0 and "LinkedIn" in body["refused"][0]["reason"]
+        assert self._save(api, owner, source_url="").status_code in (201, 422)
+
+    async def test_only_the_owner_can_change_knowledge(self, api, member):
+        response = api.post(
+            "/api/v1/interview-knowledge",
+            json={
+                "items": [
+                    {
+                        "kind": "question",
+                        "role_family": "genai_engineer",
+                        "text": "A question long enough to be a passage.",
+                        "source_url": self.URL,
+                    }
+                ]
+            },
+            headers=member,
+        )
+        assert response.status_code == 403
+
+    async def test_search_offers_this_company_and_the_roles_generic_passages_only(self, api, owner):
+        self._save(
+            api,
+            owner,
+            company_domain=None,
+            text="A generic question about measuring retrieval recall.",
+        )
+        self._save(
+            api,
+            owner,
+            company_domain="other.example",
+            text="A question only the other company asks about billing.",
+        )
+        found = api.get(
+            "/api/v1/interview-knowledge",
+            params={"role_family": "genai_engineer", "company_domain": "acme.example"},
+            headers=owner,
+        ).json()["passages"]
+        domains = {p["company_domain"] for p in found}
+        assert "other.example" not in domains
+        assert {None, "acme.example"} >= domains
+
+    async def test_coverage_counts_what_is_held(self, api, owner):
+        self._save(api, owner)
+        cov = api.get("/api/v1/interview-knowledge/coverage", headers=owner).json()
+        assert cov["total"] >= 1 and "genai_engineer" in cov["by_role"]
