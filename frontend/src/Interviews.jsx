@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { deleteJson, getJson, postJson } from "./api";
+import { deleteJson, getJson, patchJson, postJson } from "./api";
 import InterviewKnowledge from "./InterviewKnowledge";
 import { Empty, Field, PageHeader, Skeleton, TextArea, useLoad } from "./ui";
 import { createListener, speak, stopSpeaking, voiceSupport } from "./voice";
@@ -536,6 +536,56 @@ function MockRoom({ session, opening, onEnded }) {
   );
 }
 
+function EditDetails({ interview, onSaved, onToast }) {
+  const [options] = useLoad(() => getJson("/interviews/options"));
+  const [domain, setDomain] = useState(interview.company_domain ?? "");
+  const [family, setFamily] = useState(interview.role_family);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await patchJson(`/interviews/${interview.id}`, {
+        json: { company_domain: domain.trim() || null, role_family: family },
+      });
+      onToast?.("Saved. Press Prepare again to rebuild the pack with it.");
+      onSaved();
+    } catch (e) {
+      setError(problem(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={save} style={{ marginBottom: 14 }}>
+      <Field
+        label="Company domain"
+        value={domain}
+        onChange={(e) => setDomain(e.target.value)}
+        hint="For example jnj.com. It connects this interview to what is saved about the company."
+      />
+      <div className="field">
+        <label htmlFor="edit-family">Role family</label>
+        <select id="edit-family" value={family} onChange={(e) => setFamily(e.target.value)}>
+          {(options?.role_families ?? [interview.role_family]).map((value) => (
+            <option key={value} value={value}>
+              {label(value)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {error ? <p className="error">{error}</p> : null}
+      <button type="submit" disabled={busy}>
+        Save details
+      </button>
+    </form>
+  );
+}
+
 function Detail({ interviewId, onToast }) {
   const [interview, load] = useLoad(() => getJson(`/interviews/${interviewId}`), [interviewId]);
   const [tab, setTab] = useState("pack");
@@ -544,6 +594,7 @@ function Detail({ interviewId, onToast }) {
   const [persona, setPersona] = useState("neutral");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const status = interview?.status;
 
   // While the pack is being built the interview says "preparing"; look again until it is ready.
@@ -594,6 +645,21 @@ function Detail({ interviewId, onToast }) {
       <PageHeader eyebrow={label(interview.round_type)} title={`${interview.company_name} · ${interview.role_title}`}>
         Status: {interview.status}. Rubric family: {label(interview.role_family)}.
       </PageHeader>
+      <p>
+        <button type="button" className="secondary" onClick={() => setEditing((v) => !v)}>
+          {editing ? "Close" : "Edit company and role family"}
+        </button>
+      </p>
+      {editing ? (
+        <EditDetails
+          interview={interview}
+          onToast={onToast}
+          onSaved={() => {
+            setEditing(false);
+            load.reload();
+          }}
+        />
+      ) : null}
       <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
         <button type="button" onClick={prepare} disabled={busy || interview.status === "preparing"}>
           {interview.status === "preparing" ? "Preparing…" : "Prepare"}

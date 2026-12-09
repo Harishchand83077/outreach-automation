@@ -269,6 +269,45 @@ async def get_interview(
     }
 
 
+class InterviewPatch(BaseModel):
+    """What can be corrected after an interview is added. Absent fields are left alone."""
+
+    company_domain: str | None = Field(default=None, max_length=253)
+    role_family: str | None = None
+    role_title: str | None = Field(default=None, min_length=1, max_length=300)
+    round_type: str | None = None
+    notes: str | None = Field(default=None, max_length=MAX_NOTES)
+
+
+@router.patch("/interviews/{interview_id}")
+async def update_interview(
+    interview_id: uuid.UUID, body: InterviewPatch, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    """Correct an interview's company domain, role family, title, round or notes.
+
+    The domain is what ties an interview to the knowledge saved for that company, and the role
+    family picks the rubric, so both need to be fixable. The status is not editable here.
+    """
+    row = await _iv_or_404(session, user, interview_id)
+    sent = body.model_fields_set
+    if "role_family" in sent and body.role_family not in ROLE_FAMILIES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown role family.")
+    if "round_type" in sent and body.round_type not in ROUND_TYPES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown round type.")
+    if "company_domain" in sent:
+        row.company_domain = kdomain.normalise_domain(body.company_domain)
+    if "role_family" in sent and body.role_family:
+        row.role_family = body.role_family
+    if "role_title" in sent and body.role_title:
+        row.role_title = body.role_title
+    if "round_type" in sent and body.round_type:
+        row.round_type = body.round_type
+    if "notes" in sent:
+        row.notes = body.notes
+    await session.commit()
+    return _iv(row)
+
+
 @router.post("/interviews/{interview_id}/interviewers", status_code=status.HTTP_201_CREATED)
 async def add_interviewer(
     interview_id: uuid.UUID, body: InterviewerIn, user: CurrentUserDep, session: SessionDep
