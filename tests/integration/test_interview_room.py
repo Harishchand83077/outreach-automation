@@ -274,6 +274,24 @@ class TestKnowledgeBase:
         assert process and process[0]["source"] == self.URL
         assert any("hallucinates" in r["text"] for r in pack["reported"])
 
+    async def test_the_owner_can_remove_one_companys_passages_and_only_those(
+        self, api, owner, member
+    ):
+        self._save(api, owner)
+        self._save(
+            api, owner, company_domain=None, text="A role-general note about evaluation suites."
+        )
+        denied = api.delete(
+            "/api/v1/interview-knowledge?company_domain=acme.example", headers=member
+        )
+        assert denied.status_code == 403
+        out = api.delete("/api/v1/interview-knowledge?company_domain=acme.example", headers=owner)
+        assert out.status_code == 200 and out.json()["removed"] == 1
+        cov = api.get("/api/v1/interview-knowledge/coverage", headers=owner).json()
+        assert cov["total"] >= 1 and not any(
+            c["domain"] == "acme.example" for c in cov["companies"]
+        )
+
     async def test_a_saved_question_is_asked_in_the_mock(self, api, owner):
         self._save(
             api,
