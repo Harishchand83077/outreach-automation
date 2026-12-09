@@ -765,6 +765,20 @@ async def search_knowledge(
     return {"passages": [h.__dict__ for h in hits]}
 
 
+@router.delete("/interview-knowledge")
+async def delete_company_knowledge(
+    company_domain: str, user: CurrentUserDep, session: SessionDep
+) -> dict[str, int]:
+    """Owner only: remove everything saved for one company (for example test data)."""
+    _owner(user)
+    domain = kdomain.normalise_domain(company_domain)
+    if not domain:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Give a company domain.")
+    removed = await kb_service.remove_company(session, user.ctx, domain)
+    await session.commit()
+    return {"removed": removed}
+
+
 @router.delete("/interview-knowledge/{passage_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_knowledge(
     passage_id: uuid.UUID, user: CurrentUserDep, session: SessionDep

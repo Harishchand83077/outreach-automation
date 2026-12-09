@@ -7,7 +7,7 @@
 
 import { useState } from "react";
 
-import { getJson, postJson } from "./api";
+import { deleteJson, getJson, postJson } from "./api";
 import { Field, TextArea, useLoad } from "./ui";
 
 const KIND_LABELS = {
@@ -42,6 +42,7 @@ export default function InterviewKnowledge({ isOwner, onToast }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [batch, setBatch] = useState("");
+  const [confirming, setConfirming] = useState(null);
 
   const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
   const families = data?.role_families ?? [];
@@ -75,6 +76,25 @@ export default function InterviewKnowledge({ isOwner, onToast }) {
     } catch (e) {
       setError(e?.message || "That could not be saved.");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeCompany(domain) {
+    if (confirming !== domain) {
+      setConfirming(domain);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await deleteJson(`/interview-knowledge?company_domain=${encodeURIComponent(domain)}`);
+      onToast?.(`Removed ${out?.removed ?? 0} passages for ${domain}.`);
+      load.reload();
+    } catch (e) {
+      setError(e?.message || "That could not be removed.");
+    } finally {
+      setConfirming(null);
       setBusy(false);
     }
   }
@@ -120,9 +140,24 @@ export default function InterviewKnowledge({ isOwner, onToast }) {
         </ul>
       ) : null}
       {data?.companies?.length ? (
-        <p className="muted">
-          Companies covered: {data.companies.map((c) => `${c.domain} (${c.passages})`).join(", ")}
-        </p>
+        <ul className="muted">
+          {data.companies.map((c) => (
+            <li key={c.domain}>
+              {c.domain} ({c.passages})
+              {isOwner ? (
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ marginLeft: 8 }}
+                  disabled={busy}
+                  onClick={() => removeCompany(c.domain)}
+                >
+                  {confirming === c.domain ? "Click again to remove all" : "Remove"}
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
       ) : null}
       {isOwner ? (
         <form onSubmit={save}>

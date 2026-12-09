@@ -179,6 +179,16 @@ async def remove(session: AsyncSession, ctx: OrgContext, passage_id: Any) -> boo
     return (res.rowcount or 0) > 0  # type: ignore[attr-defined]
 
 
+async def remove_company(session: AsyncSession, ctx: OrgContext, domain: str) -> int:
+    """Delete every passage saved for one company. Role-general passages are never touched."""
+    res = await session.execute(
+        delete(KnowledgePassage).where(
+            KnowledgePassage.org_id == ctx.org_id, KnowledgePassage.company_domain == domain
+        )
+    )
+    return int(res.rowcount or 0)  # type: ignore[attr-defined]
+
+
 async def checklist_for(
     session: AsyncSession, ctx: OrgContext, iv: Interview
 ) -> list[dict[str, Any]]:

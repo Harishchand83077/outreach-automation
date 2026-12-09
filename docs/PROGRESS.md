@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S35 - remove a company's saved passages - 2026-12-10.** Owner-only `DELETE /interview-knowledge?company_domain=` and a Remove button per company on the Interviews screen (two clicks). Role-general passages are never touched. No migration. Redeploy API and dashboard.
+
 **S34 - interview MCP tools - 2026-12-09.** ADR-108. Your own Claude can now list interviews, read a prep pack with its capture checklist, and search the saved knowledge (read-only, wrapped as untrusted, no write tool). No migration. Redeploy the API; PR #241 also still needs a redeploy.
 
 **S33 - personas and speech - 2026-12-08.** ADR-107. The mock interviewer is briefed from stored, cited material about the company and the named interviewer (empty when nothing is known); the company's stressed competencies are asked first; spoken turns wait 0.9 s for the model and speak sentence by sentence with an on-device voice. No migration. Not built: model token streaming, a paid realtime voice.
