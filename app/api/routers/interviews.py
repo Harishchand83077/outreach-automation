@@ -25,6 +25,7 @@ from app.db.models import (
     ExperienceReport,
     Interview,
     Interviewer,
+    JobPost,
     MockSession,
     MockTurn,
     PracticeItem,
@@ -206,6 +207,10 @@ async def create_interview(
         raise HTTPException(
             status_code=422, detail=f"role_family must be one of: {', '.join(ROLE_FAMILIES)}"
         )
+    if body.job_post_id is not None:
+        post = await session.get(JobPost, body.job_post_id)
+        if post is None or post.org_id != user.org_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No such job posting.")
     row = Interview(
         org_id=user.org_id,
         company_name=body.company_name.strip(),
@@ -276,6 +281,7 @@ class InterviewPatch(BaseModel):
     role_title: str | None = Field(default=None, min_length=1, max_length=300)
     round_type: str | None = None
     notes: str | None = Field(default=None, max_length=MAX_NOTES)
+    job_post_id: uuid.UUID | None = None
 
 
 @router.patch("/interviews/{interview_id}")
@@ -303,6 +309,12 @@ async def update_interview(
         row.round_type = body.round_type
     if "notes" in sent:
         row.notes = body.notes
+    if "job_post_id" in sent:
+        if body.job_post_id is not None:
+            post = await session.get(JobPost, body.job_post_id)
+            if post is None or post.org_id != user.org_id:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "No such job posting.")
+        row.job_post_id = body.job_post_id
     await session.commit()
     return _iv(row)
 
