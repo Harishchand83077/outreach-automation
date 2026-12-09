@@ -18,6 +18,7 @@ depth and the tool descriptions say so, in the words the model will read.
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -33,6 +34,8 @@ from app.db.models import (
     Campaign,
     Classification,
     Draft,
+    Interview,
+    Interviewer,
     JobPost,
     Lead,
     LeadOutcome,
@@ -41,11 +44,14 @@ from app.db.models import (
     SignalEvent,
 )
 from app.db.repo import OrgContext
+from app.domain.knowledge import normalise_domain as interview_kb_domain
 from app.services.autopilot import pack as autopilot_pack
 from app.services.brief import build as brief_build
 from app.services.candidate import fit_store, profile
 from app.services.candidate import profile as candidate_profile
 from app.services.graph import store as graph
+from app.services.interview import knowledge as interview_kb
+from app.services.interview import pack as interview_pack
 from app.services.mcp import proposals, protocol
 from app.services.search import workspace as workspace_search
 
@@ -918,6 +924,122 @@ async def _search_workspace(
     return "\n".join(lines), {"hits": structured}
 
 
+# ------------------------------------------------------------------ interviews (ADR-108)
+#
+# Three read tools so the owner's own Claude can read interview preparation directly. Database
+# only: no model runs, nothing is fetched and nothing is spent. A prep pack and a saved passage
+# were assembled from pages somebody else wrote, so both cross the boundary wrapped.
+
+
+async def _list_interviews(
+    session: AsyncSession, ctx: OrgContext, args: dict[str, Any]
+) -> tuple[str, Any]:
+    stmt = select(Interview).where(Interview.org_id == ctx.org_id)
+    status = args.get("status")
+    if isinstance(status, str) and status:
+        stmt = stmt.where(Interview.status == status)
+    rows = list(
+        (
+            await session.scalars(
+                stmt.order_by(
+                    Interview.scheduled_at.asc().nullslast(), Interview.created_at.desc()
+                ).limit(PAGE)
+            )
+        ).all()
+    )
+    items = [
+        {
+            "id": str(r.id),
+            "company_name": r.company_name,
+            "company_domain": r.company_domain,
+            "role_title": r.role_title,
+            "role_family": r.role_family,
+            "round_type": r.round_type,
+            "scheduled_at": r.scheduled_at.isoformat() if r.scheduled_at else None,
+            "status": r.status,
+        }
+        for r in rows
+    ]
+    lines = [
+        f"- {i['id']}: {i['role_title']} at {i['company_name']} ({i['round_type']}, {i['status']})"
+        for i in items
+    ]
+    headline = f"{len(items)} interview(s), soonest first."
+    return (headline + ("\n" + "\n".join(lines) if lines else "")), {"interviews": items}
+
+
+async def _get_interview_prep(
+    session: AsyncSession, ctx: OrgContext, args: dict[str, Any]
+) -> tuple[str, Any]:
+    iv_id = _as_uuid(args.get("interview_id"), "interview_id")
+    iv = await session.scalar(
+        select(Interview).where(Interview.id == iv_id, Interview.org_id == ctx.org_id)
+    )
+    if iv is None:
+        return "No such interview in your workspace.", None
+    people = (
+        await session.scalars(
+            select(Interviewer).where(
+                Interviewer.interview_id == iv.id,
+                Interviewer.org_id == ctx.org_id,
+                Interviewer.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    row = await interview_pack.latest(session, ctx, iv.id)
+    checklist = await interview_kb.checklist_for(session, ctx, iv)
+    head = (
+        f"{iv.role_title} at {iv.company_name}: {iv.round_type} round, status {iv.status}. "
+        f"Interviewers on file: {len(people)}."
+    )
+    structured: dict[str, Any] = {
+        "interview_id": str(iv.id),
+        "company_domain": iv.company_domain,
+        "role_family": iv.role_family,
+        "round_type": iv.round_type,
+        "has_pack": row is not None,
+        "gaps": list(row.gaps or []) if row else [],
+        "source_urls": list(row.source_urls or []) if row else [],
+        "capture_checklist": checklist,
+    }
+    if row is None:
+        return head + " No prep pack yet; the person builds it from the dashboard.", structured
+    body = protocol.untrusted(
+        json.dumps(row.pack, ensure_ascii=False, default=str), source="prep-pack", id=str(iv.id)
+    )
+    return f"{head}\n\n{body}", structured
+
+
+async def _search_interview_knowledge(
+    session: AsyncSession, ctx: OrgContext, args: dict[str, Any]
+) -> tuple[str, Any]:
+    family = args.get("role_family")
+    if not isinstance(family, str) or not family:
+        return "Give a role_family, as returned in list_interviews.", None
+    domain = args.get("company_domain")
+    round_type = args.get("round_type")
+    hits = await interview_kb.search(
+        session,
+        ctx,
+        role_family=family,
+        company_domain=interview_kb_domain(domain if isinstance(domain, str) else None),
+        round_type=round_type if isinstance(round_type, str) and round_type else None,
+        query=str(args.get("query") or "")[:200],
+    )
+    hits = hits[:PAGE]
+    if not hits:
+        return "Nothing saved for that role and company yet.", {"passages": []}
+    lines = [f"{len(hits)} saved passage(s), best first:"]
+    for h in hits:
+        lines.append(
+            f"- [{h.kind}] "
+            + protocol.untrusted(h.text, source="interview-knowledge", id=h.id)
+            + f"\n  Source: {h.source_url}"
+        )
+    structured = [{k: v for k, v in h.__dict__.items() if k != "text"} for h in hits]
+    return "\n".join(lines), {"passages": structured}
+
+
 CATALOGUE: tuple[Tool, ...] = (
     Tool(
         name="list_campaigns",
@@ -1277,6 +1399,57 @@ CATALOGUE: tuple[Tool, ...] = (
             "additionalProperties": False,
         },
         handler=_search_workspace,
+        returns_untrusted_text=True,
+    ),
+    Tool(
+        name="list_interviews",
+        title="List interviews",
+        description=(
+            "Interviews in your workspace, soonest first, with company, role, round and status. "
+            "Read-only. Optionally filter by status."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {"status": {"type": "string", "description": "Optional status filter."}},
+            "additionalProperties": False,
+        },
+        handler=_list_interviews,
+    ),
+    Tool(
+        name="get_interview_prep",
+        title="Get interview preparation",
+        description=(
+            "The latest prep pack for one interview (company, role, questions to expect, each line "
+            "cited), its gaps, and a checklist of pages worth reading before the interview. "
+            "Reads the database only; nothing is fetched or spent. "
+            f"{UNTRUSTED_NOTE}"
+        ),
+        input_schema=_uuid_arg(
+            "interview_id", "The interview's id, as returned by list_interviews."
+        ),
+        handler=_get_interview_prep,
+        returns_untrusted_text=True,
+    ),
+    Tool(
+        name="search_interview_knowledge",
+        title="Search saved interview knowledge",
+        description=(
+            "Cited passages the owner saved about interview loops, reported questions and what a "
+            "role is judged on, best first for the given role family and company. Reads the "
+            f"database only. {UNTRUSTED_NOTE}"
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "role_family": {"type": "string", "description": "As returned by list_interviews."},
+                "company_domain": {"type": "string", "description": "Optional, e.g. example.com."},
+                "round_type": {"type": "string", "description": "Optional round type."},
+                "query": {"type": "string", "description": "Optional words to look for."},
+            },
+            "required": ["role_family"],
+            "additionalProperties": False,
+        },
+        handler=_search_interview_knowledge,
         returns_untrusted_text=True,
     ),
 )
