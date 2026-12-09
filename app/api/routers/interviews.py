@@ -25,6 +25,7 @@ from app.db.models import (
     ExperienceReport,
     Interview,
     Interviewer,
+    Job,
     JobPost,
     MockSession,
     MockTurn,
@@ -617,13 +618,55 @@ async def end_session(
     return {"status": ms.status}
 
 
+@router.post("/mock-sessions/{session_id}/rescore", status_code=status.HTTP_202_ACCEPTED)
+async def rescore_session(
+    session_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    """Queue scoring again for a session stuck in `scoring`. A live job is left alone."""
+    ms = await _ms_or_404(session, user, session_id)
+    if ms.status != "scoring":
+        raise HTTPException(status.HTTP_409_CONFLICT, "This session is not waiting to be scored.")
+    job = await queue.enqueue(
+        session,
+        org_id=user.org_id,
+        kind=JobKind.SCORE_SESSION,
+        payload={"session_id": str(ms.id)},
+        dedupe_key=f"score_session:{ms.id}",
+        priority=50,
+    )
+    await session.commit()
+    return {"queued": job is not None}
+
+
 @router.get("/mock-sessions/{session_id}/report")
 async def get_report(
     session_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
 ) -> dict[str, Any]:
     ms = await _ms_or_404(session, user, session_id)
     if ms.status != "scored" or ms.report is None:
-        return {"ready": False, "status": ms.status}
+        job = await session.scalar(
+            select(Job)
+            .where(
+                Job.org_id == user.org_id,
+                Job.kind == JobKind.SCORE_SESSION,
+                Job.dedupe_key == f"score_session:{ms.id}",
+            )
+            .order_by(Job.created_at.desc())
+            .limit(1)
+        )
+        return {
+            "ready": False,
+            "status": ms.status,
+            "job": (
+                {
+                    "status": job.status,
+                    "attempts": job.attempts,
+                    "last_error": (job.last_error or "")[:300] or None,
+                }
+                if job
+                else None
+            ),
+        }
     scorecard = (ms.report or {}).get("scorecard") or []
     return {
         "ready": True,

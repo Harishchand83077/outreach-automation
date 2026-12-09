@@ -58,6 +58,12 @@ TASK_TIER: dict[str, Tier] = {
     "score_session": "primary",
 }
 
+#: A task that may fall back to a smaller tier when no entry of its own tier can serve it. Only
+#: where the output is verified by code afterwards: scoring a mock interview keeps a score only
+#: if its quote is found in the candidate's own words, so a smaller model costs quality, not
+#: integrity, and a session that never gets scored is worse than one scored by a smaller model.
+TASK_FALLBACK_TIER: dict[str, Tier] = {"score_session": "fast"}
+
 #: True when a task's prompt necessarily contains lead PII.
 TASK_HAS_PII: dict[str, bool] = {
     "research_company": False,
