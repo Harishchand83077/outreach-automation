@@ -343,3 +343,25 @@ class TestKnowledgeBase:
         self._save(api, owner)
         cov = api.get("/api/v1/interview-knowledge/coverage", headers=owner).json()
         assert cov["total"] >= 1 and "genai_engineer" in cov["by_role"]
+
+
+class TestEditingAnInterview:
+    async def test_the_domain_and_role_family_can_be_corrected(self, api, owner):
+        iv = _create(api, owner, company_domain=None)
+        response = api.patch(
+            f"/api/v1/interviews/{iv['id']}",
+            json={"company_domain": "https://www.JNJ.com/", "role_family": "ml_engineer"},
+            headers=owner,
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["company_domain"] == "jnj.com" and body["role_family"] == "ml_engineer"
+
+    async def test_an_unknown_family_is_refused_and_nothing_changes(self, api, owner):
+        iv = _create(api, owner)
+        response = api.patch(
+            f"/api/v1/interviews/{iv['id']}", json={"role_family": "astronaut"}, headers=owner
+        )
+        assert response.status_code == 422
+        again = api.get(f"/api/v1/interviews/{iv['id']}", headers=owner).json()
+        assert again["role_family"] == iv["role_family"]
