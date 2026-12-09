@@ -25,6 +25,7 @@ from pydantic import BaseModel
 
 from app.services.llm.client import Completion, LLMClient, parse_structured
 from app.services.llm.entries import (
+    TASK_FALLBACK_TIER,
     TASK_HAS_PII,
     TASK_TIER,
     LLMChain,
@@ -226,6 +227,9 @@ class LLMRouter:
 
         now = datetime.now(tz=UTC)
         decisions = await self.candidates(tier=tier, has_pii=has_pii, now=now)
+        fallback = TASK_FALLBACK_TIER.get(task)
+        if fallback and fallback != tier:
+            decisions += await self.candidates(tier=fallback, has_pii=has_pii, now=now)
 
         if not decisions:
             raise CapacityExhausted(

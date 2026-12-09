@@ -237,6 +237,20 @@ class TestTierSelection:
         await router.complete(task="classify_reply", system="s", user="u")
         assert client.calls == ["big", "small"]
 
+    @pytest.mark.asyncio
+    async def test_scoring_falls_back_to_a_fast_entry_when_no_primary_can_serve(self, keys):
+        """A mock interview must not wait forever for a primary entry (its quotes are verified by
+        code, so a smaller model costs quality, not integrity). Drafting gets no such fallback."""
+        keys("small")
+        client = FakeClient()
+        router = LLMRouter(
+            LLMChain(entries=[entry("small", tier="fast")]), InMemoryUsageStore(), client=client
+        )
+        result = await router.complete(task="score_session", system="s", user="u")
+        assert result.entry_name == "small"
+        with pytest.raises(CapacityExhausted):
+            await router.complete(task="draft_email", system="s", user="u")
+
 
 class TestFailover:
     @pytest.mark.asyncio

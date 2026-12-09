@@ -257,7 +257,31 @@ function ReportView({ sessionId }) {
 
   if (load.loading && !data) return <Skeleton rows={4} />;
   if (!data?.ready) {
-    return <p className="muted">Scoring your session. This takes a moment and refreshes itself.</p>;
+    const job = data?.job;
+    return (
+      <div>
+        <p className="muted">Scoring your session. This takes a moment and refreshes itself.</p>
+        {job?.last_error ? (
+          <p className="muted">
+            Last attempt ({job.attempts} so far) failed: {job.last_error}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          className="btn"
+          onClick={async () => {
+            try {
+              await postJson(`/mock-sessions/${sessionId}/rescore`);
+              load.reload();
+            } catch {
+              /* the next refresh shows the state */
+            }
+          }}
+        >
+          Score again
+        </button>
+      </div>
+    );
   }
   const r = data.report;
   return (
