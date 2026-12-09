@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S34 - interview MCP tools - 2026-12-09.** ADR-108. Your own Claude can now list interviews, read a prep pack with its capture checklist, and search the saved knowledge (read-only, wrapped as untrusted, no write tool). No migration. Redeploy the API; PR #241 also still needs a redeploy.
+
 **S33 - personas and speech - 2026-12-08.** ADR-107. The mock interviewer is briefed from stored, cited material about the company and the named interviewer (empty when nothing is known); the company's stressed competencies are asked first; spoken turns wait 0.9 s for the model and speak sentence by sentence with an on-device voice. No migration. Not built: model token streaming, a paid realtime voice.
 
 **S32 - lenses and capture checklist - 2026-12-07.** ADR-106. The report shows how a hiring manager, a bar-raiser and a recruiter would weigh the same quoted scores (arithmetic, no extra model call). `GET /interviews/{id}/capture-checklist` lists pages worth reading for a company before an interview. Hard rule 4 narrowed on the owner's instruction: owner-supervised, one page at a time, LinkedIn included for the knowledge base; the app and worker still fetch nothing. No migration; seed batch in `data/interview_knowledge/`.

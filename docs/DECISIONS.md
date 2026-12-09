@@ -5791,3 +5791,11 @@ browser a line is spoken **a sentence at a time**: the first starts at once and 
 a voice installed on the device is preferred over a network one (`sentences`, `pickVoice`). True
 token streaming from the model is not built: the router returns whole structured answers, and the
 deterministic line already covers the slow case. **Rollback:** revert; no migration.
+
+## ADR-108 — Read-only MCP tools for interview preparation
+
+**Decision.** Three tools join the connector catalogue: `list_interviews`, `get_interview_prep` (the latest prep pack, its gaps and the capture checklist) and `search_interview_knowledge`. All read the database only: no model runs, nothing is fetched, nothing is spent. None sends or approves, none takes an org id, and the pack and saved passages are returned wrapped as `<untrusted>` because they were assembled from pages somebody else wrote. The capture checklist logic moved to `knowledge.checklist_for` so the dashboard route and the tool share it.
+
+**Not included on purpose.** No tool saves knowledge or starts a mock: saving a passage stays an owner action in the dashboard (ADR-105), so a hijacked agent cannot write to the knowledge base.
+
+**Risk / rollback.** No migration. Revert the PR; the tools vanish from `tools/list` within five minutes.

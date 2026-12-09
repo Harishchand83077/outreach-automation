@@ -16,8 +16,9 @@ from sqlalchemy import and_, delete, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import KnowledgePassage
+from app.db.models import Interview, Interviewer, KnowledgePassage
 from app.db.repo import OrgContext
+from app.domain.interview import capture_checklist
 from app.domain.knowledge import (
     Hit,
     PassageIn,
@@ -176,3 +177,35 @@ async def remove(session: AsyncSession, ctx: OrgContext, passage_id: Any) -> boo
         )
     )
     return (res.rowcount or 0) > 0  # type: ignore[attr-defined]
+
+
+async def checklist_for(
+    session: AsyncSession, ctx: OrgContext, iv: Interview
+) -> list[dict[str, Any]]:
+    """Pages worth reading before this interview, given what is already stored. Fetches nothing.
+
+    Shared by the dashboard route and the read-only MCP tool so the two cannot disagree.
+    """
+    people = (
+        await session.scalars(
+            select(Interviewer.name).where(
+                Interviewer.interview_id == iv.id,
+                Interviewer.org_id == ctx.org_id,
+                Interviewer.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    mine = await search(
+        session, ctx, role_family=iv.role_family, company_domain=iv.company_domain, round_type=None
+    )
+    held: dict[str, int] = {}
+    for h in mine:
+        if iv.company_domain and h.company_domain == iv.company_domain:
+            held[h.kind] = held.get(h.kind, 0) + 1
+    return capture_checklist(
+        company=iv.company_name,
+        domain=iv.company_domain,
+        role_title=iv.role_title,
+        interviewers=list(people),
+        held=held,
+    )
