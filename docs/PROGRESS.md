@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S36 - link a posting, stop stale pack - 2026-12-10.** An interview can attach a saved job posting (picker on Add and Edit; `job_post_id` on POST/PATCH, org-checked) so the posting text feeds the pack. The detail screen kept polling only once while 'preparing' (the effect did not re-run); it now polls until the status changes. No migration. Redeploy API and dashboard.
+
 **S35 - remove a company's saved passages - 2026-12-10.** Owner-only `DELETE /interview-knowledge?company_domain=` and a Remove button per company on the Interviews screen (two clicks). Role-general passages are never touched. No migration. Redeploy API and dashboard.
 
 **S34 - interview MCP tools - 2026-12-09.** ADR-108. Your own Claude can now list interviews, read a prep pack with its capture checklist, and search the saved knowledge (read-only, wrapped as untrusted, no write tool). No migration. Redeploy the API; PR #241 also still needs a redeploy.

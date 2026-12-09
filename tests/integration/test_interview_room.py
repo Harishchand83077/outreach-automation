@@ -364,6 +364,33 @@ class TestKnowledgeBase:
 
 
 class TestEditingAnInterview:
+    async def test_a_saved_posting_can_be_linked_and_a_stranger_cannot(self, api, owner, db, org):
+        from app.db.models import JobPost
+
+        post = JobPost(
+            org_id=org.id,
+            source="pasted",
+            external_id=f"link-{uuid.uuid4()}",
+            title="Applied AI Engineer",
+            apply_url="https://example.com/jobs/1",
+            body_text="Build agents.",
+        )
+        db.add(post)
+        await db.commit()
+        iv = _create(api, owner)
+        ok = api.patch(
+            f"/api/v1/interviews/{iv['id']}", json={"job_post_id": str(post.id)}, headers=owner
+        )
+        assert ok.status_code == 200 and ok.json()["job_post_id"] == str(post.id)
+        bad = api.patch(
+            f"/api/v1/interviews/{iv['id']}", json={"job_post_id": str(uuid.uuid4())}, headers=owner
+        )
+        assert bad.status_code == 404
+        cleared = api.patch(
+            f"/api/v1/interviews/{iv['id']}", json={"job_post_id": None}, headers=owner
+        )
+        assert cleared.json()["job_post_id"] is None
+
     async def test_the_domain_and_role_family_can_be_corrected(self, api, owner):
         iv = _create(api, owner, company_domain=None)
         response = api.patch(

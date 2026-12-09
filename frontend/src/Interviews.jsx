@@ -536,10 +536,32 @@ function MockRoom({ session, opening, onEnded }) {
   );
 }
 
+/** A saved job posting to attach, so its text feeds the pack. Optional. */
+function PostPicker({ id, value, onChange }) {
+  const [data] = useLoad(() => getJson("/job-posts"));
+  const posts = data?.job_posts ?? [];
+  return (
+    <div className="field">
+      <label htmlFor={id}>Saved job posting</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">None</option>
+        {posts.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.title || "(untitled)"}
+            {p.location ? `, ${p.location}` : ""}
+          </option>
+        ))}
+      </select>
+      <p className="hint">Its text is read into the prep pack as the role description.</p>
+    </div>
+  );
+}
+
 function EditDetails({ interview, onSaved, onToast }) {
   const [options] = useLoad(() => getJson("/interviews/options"));
   const [domain, setDomain] = useState(interview.company_domain ?? "");
   const [family, setFamily] = useState(interview.role_family);
+  const [postId, setPostId] = useState(interview.job_post_id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -549,7 +571,11 @@ function EditDetails({ interview, onSaved, onToast }) {
     setError(null);
     try {
       await patchJson(`/interviews/${interview.id}`, {
-        json: { company_domain: domain.trim() || null, role_family: family },
+        json: {
+          company_domain: domain.trim() || null,
+          role_family: family,
+          job_post_id: postId || null,
+        },
       });
       onToast?.("Saved. Press Prepare again to rebuild the pack with it.");
       onSaved();
@@ -578,6 +604,7 @@ function EditDetails({ interview, onSaved, onToast }) {
           ))}
         </select>
       </div>
+      <PostPicker id="edit-post" value={postId} onChange={setPostId} />
       {error ? <p className="error">{error}</p> : null}
       <button type="submit" disabled={busy}>
         Save details
@@ -598,13 +625,14 @@ function Detail({ interviewId, onToast }) {
   const status = interview?.status;
 
   // While the pack is being built the interview says "preparing"; look again until it is ready.
+  // Depends on `interview` (a new object per load) so it keeps looking until the status changes.
   useEffect(() => {
     if (status === "preparing") {
       const timer = setTimeout(load.reload, 3000);
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [status, load.reload]);
+  }, [status, interview, load.reload]);
 
   if (load.loading && !interview) return <Skeleton rows={4} />;
   if (!interview) return <Empty title="Interview not found" />;
@@ -739,6 +767,7 @@ function NewInterview({ onCreated, onToast }) {
   const [role, setRole] = useState("");
   const [round, setRound] = useState("hiring_manager");
   const [notes, setNotes] = useState("");
+  const [postId, setPostId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -754,6 +783,7 @@ function NewInterview({ onCreated, onToast }) {
           role_title: role,
           round_type: round,
           notes: notes || null,
+          job_post_id: postId || null,
         },
       });
       onToast?.("Interview added. Press Prepare to build your pack.");
@@ -786,6 +816,7 @@ function NewInterview({ onCreated, onToast }) {
           ))}
         </select>
       </div>
+      <PostPicker id="new-post" value={postId} onChange={setPostId} />
       <TextArea
         label="Anything you know"
         value={notes}
