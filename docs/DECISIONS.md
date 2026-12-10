@@ -5807,3 +5807,11 @@ deterministic line already covers the slow case. **Rollback:** revert; no migrat
 **Decision.** `POST /mock-sessions/{id}/score-now` scores in the request (55 s ceiling) and returns the failure reason; on failure the queued job is (re)created as the fallback. Scoring is idempotent (rubric rows and drills are replaced, not added). The report endpoint returns deterministic quick metrics while waiting. An active session can be resumed from its stored turns. `score_session` may fall back to a fast-tier entry (ADR-102's rule that a score needs a verified quote is unchanged). Plan: `docs/plans/interview-room-v2.md`.
 
 **Risk / rollback.** No migration. A slow model holds one request for up to 55 s. Revert the PR to return to queue-only scoring.
+
+## ADR-110 — Free speech-to-text for the Interview Room
+
+**Decision.** `POST /mock-sessions/{id}/transcribe` takes one recorded answer (webm/opus, up to 6 MB), forwards it to Groq's `whisper-large-v3-turbo` with the key the LLM chain already holds, and returns the text. Audio is never stored. The browser records with MediaRecorder, stops after 1.4 s of silence, then submits the transcript like a typed answer. `GET /interviews/options` reports `transcription` so the screen falls back to the browser's recogniser when no key is set. The interviewer's voice stays the browser's on-device voice.
+
+**Why.** The browser recogniser works only in Chrome and Edge and sends audio to its vendor under terms we do not control. Whisper works in every browser and is more accurate on Indian-accented English. One account, free tier: hard rules 5 and 8 hold.
+
+**Risk / rollback.** Free-tier limits return a sentence and the person types instead. Revert the PR to return to browser recognition only.

@@ -240,6 +240,24 @@ class TestMockAndScore:
         assert ok == {"status": "scored", "error": None}
         assert api.get(f"/api/v1/mock-sessions/{sid}/report", headers=owner).json()["ready"]
 
+    async def test_transcribe_route_needs_a_key_and_an_active_session(
+        self, api, owner, monkeypatch
+    ):
+        iv = _create(api, owner)
+        started = api.post(f"/api/v1/interviews/{iv['id']}/sessions", json={}, headers=owner)
+        sid = started.json()["session"]["id"]
+        monkeypatch.delenv("GROQ_API_KEY", raising=False)
+        out = api.post(
+            f"/api/v1/mock-sessions/{sid}/transcribe",
+            content=b"x" * 2000,
+            headers={**owner, "content-type": "audio/webm"},
+        )
+        assert out.status_code == 503
+        missing = api.post(
+            f"/api/v1/mock-sessions/{uuid.uuid4()}/transcribe", content=b"x", headers=owner
+        )
+        assert missing.status_code == 404
+
     async def test_progress_always_carries_the_session_count(self, api, owner):
         body = api.get("/api/v1/interviews-progress", headers=owner).json()
         assert "hint" in body["note"]

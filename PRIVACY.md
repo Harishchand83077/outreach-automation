@@ -390,3 +390,7 @@ numbers are redacted before it is stored, text touching a protected attribute is
 LinkedIn addresses are never accepted. Passages are shared by every interview in the workspace and
 are never sent to a model unless they are part of the prep pack for that interview. The retention
 sweep does not yet cover this table; delete a passage from the Interviews screen to remove it.
+
+## Spoken interview answers (ADR-110)
+
+When you practise by voice with transcription on, each answer is recorded in your browser, sent through our API to Groq's speech-to-text service, and returned as text. The audio is not stored by us; only the transcript is kept, exactly as if you had typed it. Without a Groq key, or in a browser with no recording support, the browser's own recogniser is used instead.
