@@ -5799,3 +5799,11 @@ deterministic line already covers the slow case. **Rollback:** revert; no migrat
 **Not included on purpose.** No tool saves knowledge or starts a mock: saving a passage stays an owner action in the dashboard (ADR-105), so a hijacked agent cannot write to the knowledge base.
 
 **Risk / rollback.** No migration. Revert the PR; the tools vanish from `tools/list` within five minutes.
+
+## ADR-109 — Interview scoring happens where the person can see it
+
+**Context.** A real mock session sat on "Scoring your session" with no reason shown, and a refresh lost the session. Scoring ran only as a queued job, so any failure (no capacity, a refused schema) was invisible.
+
+**Decision.** `POST /mock-sessions/{id}/score-now` scores in the request (55 s ceiling) and returns the failure reason; on failure the queued job is (re)created as the fallback. Scoring is idempotent (rubric rows and drills are replaced, not added). The report endpoint returns deterministic quick metrics while waiting. An active session can be resumed from its stored turns. `score_session` may fall back to a fast-tier entry (ADR-102's rule that a score needs a verified quote is unchanged). Plan: `docs/plans/interview-room-v2.md`.
+
+**Risk / rollback.** No migration. A slow model holds one request for up to 55 s. Revert the PR to return to queue-only scoring.
