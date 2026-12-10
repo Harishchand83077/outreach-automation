@@ -247,40 +247,69 @@ function Lenses({ lenses }) {
 
 function ReportView({ sessionId }) {
   const [data, load] = useLoad(() => getJson(`/mock-sessions/${sessionId}/report`), [sessionId]);
+  const [working, setWorking] = useState(false);
+  const [failure, setFailure] = useState(null);
+  const started = useRef(false);
+
+  // Score in this request once, so a failure is shown here instead of waiting unseen in a queue.
+  async function scoreNow() {
+    setWorking(true);
+    setFailure(null);
+    try {
+      const out = await postJson(`/mock-sessions/${sessionId}/score-now`);
+      if (out.error) setFailure(out.error);
+    } catch (e) {
+      setFailure(problem(e));
+    } finally {
+      setWorking(false);
+      load.reload();
+    }
+  }
+
   useEffect(() => {
-    if (data && data.ready === false) {
-      const timer = setTimeout(load.reload, 4000);
+    if (data && data.ready === false && data.status === "scoring" && !started.current) {
+      started.current = true;
+      scoreNow();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  useEffect(() => {
+    if (data && data.ready === false && !working && !failure) {
+      const timer = setTimeout(load.reload, 5000);
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [data, load.reload]);
+  }, [data, working, failure, load.reload]);
 
   if (load.loading && !data) return <Skeleton rows={4} />;
   if (!data?.ready) {
-    const job = data?.job;
+    const quick = data?.quick;
     return (
-      <div>
-        <p className="muted">Scoring your session. This takes a moment and refreshes itself.</p>
-        {job?.last_error ? (
-          <p className="muted">
-            Last attempt ({job.attempts} so far) failed: {job.last_error}
+      <section className="card">
+        <h3>{working ? "Scoring your session…" : "Your session"}</h3>
+        <p className="muted">
+          {working
+            ? "Reading your answers and checking every quote. This can take up to a minute."
+            : failure
+              ? "Scoring did not finish. Your answers are saved."
+              : "Waiting for the score."}
+        </p>
+        {quick?.answers ? (
+          <p>
+            {quick.answers} answers, {quick.words} words
+            {quick.words_per_minute ? `, about ${quick.words_per_minute} words a minute` : ""}
+            {quick.filler_total ? `, ${quick.filler_total} filler words` : ""}.
           </p>
         ) : null}
-        <button
-          type="button"
-          className="btn"
-          onClick={async () => {
-            try {
-              await postJson(`/mock-sessions/${sessionId}/rescore`);
-              load.reload();
-            } catch {
-              /* the next refresh shows the state */
-            }
-          }}
-        >
-          Score again
+        {failure ? <p className="error">Why: {failure}</p> : null}
+        {data?.job?.last_error && !failure ? (
+          <p className="muted">Last background attempt failed: {data.job.last_error}</p>
+        ) : null}
+        <button type="button" className="btn" onClick={scoreNow} disabled={working}>
+          {failure ? "Try again" : "Score now"}
         </button>
-      </div>
+      </section>
     );
   }
   const r = data.report;
@@ -370,9 +399,11 @@ function ReportBody({ r }) {
   );
 }
 
-function MockRoom({ session, opening, onEnded }) {
+function MockRoom({ session, opening, history, onEnded }) {
   const support = voiceSupport();
-  const [turns, setTurns] = useState([{ speaker: "interviewer", text: opening }]);
+  const [turns, setTurns] = useState(
+    history?.length ? history : [{ speaker: "interviewer", text: opening }],
+  );
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -675,6 +706,18 @@ function Detail({ interviewId, onToast }) {
     }
   }
 
+  async function resume(id) {
+    setError(null);
+    try {
+      const got = await getJson(`/mock-sessions/${id}`);
+      const history = got.turns.map((t) => ({ speaker: t.speaker, text: t.text }));
+      setRoom({ session: got.session, opening: history[0]?.text ?? "", history });
+      setScoring(null);
+    } catch (e) {
+      setError(problem(e));
+    }
+  }
+
   async function startMock() {
     setBusy(true);
     setError(null);
@@ -760,6 +803,7 @@ function Detail({ interviewId, onToast }) {
             key={room.session.id}
             session={room.session}
             opening={room.opening}
+            history={room.history}
             onEnded={(id) => {
               setScoring(id);
               setRoom(null);
@@ -773,7 +817,12 @@ function Detail({ interviewId, onToast }) {
             </Empty>
             {(interview.sessions ?? []).map((s) => (
               <p key={s.id}>
-                <button type="button" className="secondary" onClick={() => setScoring(s.id)}>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => (s.status === "active" ? resume(s.id) : setScoring(s.id))}
+                >
+                  {s.status === "active" ? "Resume · " : ""}
                   {new Date(s.started_at).toLocaleString()} · {s.status}
                 </button>
               </p>

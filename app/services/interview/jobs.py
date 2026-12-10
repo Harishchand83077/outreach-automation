@@ -86,6 +86,8 @@ async def score(
     report = await score_service.run(router, turns=turns, pb=pb, comps=comps, confirmed=confirmed)
 
     await session.execute(delete(RubricScore).where(RubricScore.session_id == ms.id))
+    # Scoring can run twice (inline from the page and from the queue); drills must not double.
+    await session.execute(delete(PracticeItem).where(PracticeItem.source_session_id == ms.id))
     for row in report["scorecard"]:
         if row["not_enough_evidence"]:
             continue

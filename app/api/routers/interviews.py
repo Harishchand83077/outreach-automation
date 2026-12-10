@@ -10,6 +10,7 @@ refused here with a sentence when it is off.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -39,11 +40,13 @@ from app.domain.interview import (
     ROUND_TYPES,
     IllegalInterviewTransition,
     InterviewStatus,
+    delivery_metrics,
     infer_role_family,
     lens_views,
     playbook_for,
     sensitive_hit,
 )
+from app.services.interview import jobs as interview_jobs
 from app.services.interview import knowledge as kb_service
 from app.services.interview import pack as pack_service
 from app.services.interview import session as mock
@@ -618,6 +621,45 @@ async def end_session(
     return {"status": ms.status}
 
 
+SCORE_NOW_TIMEOUT_S = 55.0
+
+
+@router.post("/mock-sessions/{session_id}/score-now")
+async def score_now(
+    session_id: uuid.UUID, user: CurrentUserDep, session: SessionDep, settings: SettingsDep
+) -> dict[str, Any]:
+    """Score a finished session in this request, so a failure is shown instead of waiting unseen.
+
+    The queued job stays as the fallback: on any failure the reason is returned and the job is
+    (re)queued, so the worker still finishes it later.
+    """
+    ms = await _ms_or_404(session, user, session_id)
+    if ms.status == "scored":
+        return {"status": "scored", "error": None}
+    if ms.status != "scoring":
+        raise HTTPException(status.HTTP_409_CONFLICT, "This session is not waiting to be scored.")
+    router_ = build_router(settings, DbUsageStore(session, user.org_id))
+    try:
+        await asyncio.wait_for(
+            interview_jobs.score(session, user.org_id, ms.id, router_), SCORE_NOW_TIMEOUT_S
+        )
+        await session.commit()
+        return {"status": "scored", "error": None}
+    except Exception as exc:  # reported to the person; the queued job remains as a fallback
+        await session.rollback()
+        reason = (str(exc) or type(exc).__name__)[:240]
+        await queue.enqueue(
+            session,
+            org_id=user.org_id,
+            kind=JobKind.SCORE_SESSION,
+            payload={"session_id": str(session_id)},
+            dedupe_key=f"score_session:{session_id}",
+            priority=50,
+        )
+        await session.commit()
+        return {"status": "scoring", "error": reason}
+
+
 @router.post("/mock-sessions/{session_id}/rescore", status_code=status.HTTP_202_ACCEPTED)
 async def rescore_session(
     session_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
@@ -654,9 +696,11 @@ async def get_report(
             .order_by(Job.created_at.desc())
             .limit(1)
         )
+        turns = await mock.load_turns(session, ms.id, user.org_id)
         return {
             "ready": False,
             "status": ms.status,
+            "quick": delivery_metrics(turns),
             "job": (
                 {
                     "status": job.status,

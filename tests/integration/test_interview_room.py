@@ -215,6 +215,31 @@ class TestMockAndScore:
         ).all()
         assert len(stored) == 1
 
+    async def test_score_now_scores_in_the_request_and_a_failure_is_shown(
+        self, api, owner, db, org, monkeypatch
+    ):
+        from app.api.routers import interviews as routes
+
+        await _confirmed_fact(db, org)
+        iv = _create(api, owner)
+        sid, _, answer = await self._run_session(api, owner, iv["id"])
+
+        waiting = api.get(f"/api/v1/mock-sessions/{sid}/report", headers=owner).json()
+        assert waiting["ready"] is False and waiting["quick"]["answers"] >= 1
+
+        class _Boom:
+            async def structured(self, *a, **k):
+                raise RuntimeError("no model could take this")
+
+        monkeypatch.setattr(routes, "build_router", lambda *a, **k: _Boom())
+        failed = api.post(f"/api/v1/mock-sessions/{sid}/score-now", headers=owner).json()
+        assert failed["status"] == "scoring" and "no model" in failed["error"]
+
+        monkeypatch.setattr(routes, "build_router", lambda *a, **k: _ScoreRouter(answer[:50]))
+        ok = api.post(f"/api/v1/mock-sessions/{sid}/score-now", headers=owner).json()
+        assert ok == {"status": "scored", "error": None}
+        assert api.get(f"/api/v1/mock-sessions/{sid}/report", headers=owner).json()["ready"]
+
     async def test_progress_always_carries_the_session_count(self, api, owner):
         body = api.get("/api/v1/interviews-progress", headers=owner).json()
         assert "hint" in body["note"]
