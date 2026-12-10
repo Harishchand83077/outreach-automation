@@ -52,8 +52,8 @@ from app.services.interview import pack as pack_service
 from app.services.interview import session as mock
 from app.services.llm.router import build_router
 from app.services.llm.usage import DbUsageStore
+from app.services.speech import groq_whisper as transcribe_service
 from app.services.voice import check_caps
-from app.services.voice import transcribe as transcribe_service
 
 router = APIRouter(tags=["interviews"])
 

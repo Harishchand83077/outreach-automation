@@ -6,7 +6,7 @@ import httpx
 import pytest
 import respx
 
-from app.services.voice import transcribe as t
+from app.services.speech import groq_whisper as t
 
 AUDIO = b"x" * 2000
 
