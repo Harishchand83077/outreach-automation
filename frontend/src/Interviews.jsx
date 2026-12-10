@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { deleteJson, getJson, patchJson, postJson } from "./api";
 import InterviewKnowledge from "./InterviewKnowledge";
 import { Empty, Field, PageHeader, Skeleton, TextArea, useLoad } from "./ui";
+import { recorderSupport, startRecording } from "./recorder";
 import { createListener, speak, stopSpeaking, voiceSupport } from "./voice";
 
 const ROUND_LABELS = {
@@ -401,6 +402,9 @@ function ReportBody({ r }) {
 
 function MockRoom({ session, opening, history, onEnded }) {
   const support = voiceSupport();
+  const [options] = useLoad(() => getJson("/interviews/options"));
+  const whisper = !!options?.transcription && recorderSupport();
+  const recording = useRef(null);
   const [turns, setTurns] = useState(
     history?.length ? history : [{ speaker: "interviewer", text: opening }],
   );
@@ -425,6 +429,7 @@ function MockRoom({ session, opening, history, onEnded }) {
     () => () => {
       try {
         listener.current?.stop();
+        recording.current?.stop();
       } catch {
         // already stopped
       }
@@ -465,7 +470,45 @@ function MockRoom({ session, opening, history, onEnded }) {
     }
   }
 
+  async function listenWhisper() {
+    stopSpeaking();
+    setListening(true);
+    setText("");
+    const handle = await startRecording({
+      origin: startedAt.current,
+      onDone: async (blob, timing) => {
+        setListening(false);
+        setBusy(true);
+        try {
+          const out = await postJson(`/mock-sessions/${session.id}/transcribe`, { body: blob });
+          setBusy(false);
+          submit(out.text, timing);
+        } catch (e) {
+          setBusy(false);
+          setError(`${problem(e)} You can type this answer instead.`);
+        }
+      },
+      onError: (code) => {
+        setListening(false);
+        if (code === "not-allowed") {
+          setError("The microphone is blocked. Allow it in the address bar, or type your answers.");
+          setVoiceOn(false);
+        } else if (code === "no-speech") {
+          setError("I did not hear anything. Press Speak and try again.");
+        } else {
+          setError("No microphone was found. You can type your answers.");
+        }
+      },
+    });
+    recording.current = handle;
+    if (!handle) setListening(false);
+  }
+
   function listen() {
+    if (whisper) {
+      listenWhisper();
+      return;
+    }
     stopSpeaking();
     const made = createListener({
       origin: startedAt.current,
@@ -528,13 +571,15 @@ function MockRoom({ session, opening, history, onEnded }) {
       <h3>
         Practice {label(session.round_type)} <span className="muted">· {session.minutes} min plan</span>
       </h3>
-      {support.listen && support.speak ? (
+      {(support.listen || whisper) && support.speak ? (
         <p>
           <button type="button" className="secondary" onClick={toggleVoice} aria-pressed={voiceOn}>
             {voiceOn ? "Switch to typing" : "Talk instead of typing"}
           </button>{" "}
           <span className="muted">
-            Free, in your browser. Your speech goes to your browser vendor&apos;s recogniser.
+            {whisper
+              ? "Free. Your answer is recorded, turned into text and not kept as audio."
+              : "Free, in your browser. Your speech goes to your browser vendor's recogniser."}
           </span>
         </p>
       ) : (
@@ -564,7 +609,7 @@ function MockRoom({ session, opening, history, onEnded }) {
         >
           {listening ? (
             <p role="status">
-              Listening… <button type="button" className="secondary" onClick={() => listener.current?.stop()}>Done speaking</button>
+              Listening… <button type="button" className="secondary" onClick={() => (whisper ? recording.current?.stop() : listener.current?.stop())}>Done speaking</button>
             </p>
           ) : null}
           <TextArea

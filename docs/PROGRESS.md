@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S39 - free voice, phase B - 2026-12-10.** ADR-110. Voice answers are recorded in the browser (any modern browser), transcribed through Groq's free Whisper using the existing GROQ_API_KEY, audio never stored. Falls back to the browser recogniser without a key. Stacked on phase A (#246). No migration. Redeploy API and dashboard.
+
 **S38 - Interview Room v2, phase A - 2026-12-10.** ADR-109, plan in `docs/plans/interview-room-v2.md`. Scoring now runs in the request with the failure reason shown (queue is the fallback), quick metrics appear at once, an active session can be resumed after a refresh. Next: phase B, free voice via Groq Whisper. No migration. Redeploy API and dashboard.
 
 **S37 - a session that never gets scored - 2026-12-10.** Owner saw 'Scoring your session' for minutes. `score_session` needs a primary-tier model; when none can serve (cooling down, capped or unconfigured) the job waited. It may now fall back to a fast-tier entry (`TASK_FALLBACK_TIER`; quotes are still verified by code). The report endpoint also returns the scoring job's status and last error, and the screen has a Score again button (`POST /mock-sessions/{id}/rescore`). Root cause on production not confirmed from logs: check the `score_session` job's `last_error`. No migration. Redeploy API and dashboard.

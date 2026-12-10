@@ -15,7 +15,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
@@ -53,6 +53,7 @@ from app.services.interview import session as mock
 from app.services.llm.router import build_router
 from app.services.llm.usage import DbUsageStore
 from app.services.voice import check_caps
+from app.services.voice import transcribe as transcribe_service
 
 router = APIRouter(tags=["interviews"])
 
@@ -189,6 +190,7 @@ async def options(user: CurrentUserDep) -> dict[str, Any]:
         "role_families": list(ROLE_FAMILIES),
         "personas": list(mock.PERSONAS),
         "playbook_version": playbook_for("backend_engineer").version,
+        "transcription": transcribe_service.available(),
     }
 
 
@@ -619,6 +621,24 @@ async def end_session(
     await mock.finish(session, user.ctx, ms)
     await session.commit()
     return {"status": ms.status}
+
+
+@router.post("/mock-sessions/{session_id}/transcribe")
+async def transcribe_answer(
+    session_id: uuid.UUID, request: Request, user: CurrentUserDep, session: SessionDep
+) -> dict[str, str]:
+    """Turn one recorded answer into text. The audio is forwarded and dropped, never stored."""
+    ms = await _ms_or_404(session, user, session_id)
+    if ms.status != "active":
+        raise HTTPException(status.HTTP_409_CONFLICT, "This session has ended.")
+    audio = await request.body()
+    try:
+        text = await transcribe_service.transcribe(audio, request.headers.get("content-type", ""))
+    except transcribe_service.TranscribeUnavailable as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    except transcribe_service.TranscribeFailed as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    return {"text": text}
 
 
 SCORE_NOW_TIMEOUT_S = 55.0
