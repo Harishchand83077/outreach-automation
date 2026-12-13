@@ -216,6 +216,10 @@ def assemble(
         status, fid = cl.matches, cl.fact_id
         if status == "confirmed_fact" and fid not in confirmed:
             status, fid = "neither", ""
+        if status == "resume":
+            # The scorer is never shown the resume (only confirmed facts), so a "matches the
+            # resume" verdict is a guess the code cannot check. It is flagged, not trusted.
+            status, fid = "neither", ""
         claims.append(
             {
                 "turn_idx": cl.turn_idx,

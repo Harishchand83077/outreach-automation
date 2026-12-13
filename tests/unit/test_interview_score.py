@@ -156,6 +156,19 @@ class TestClaimCheck:
         c = _assemble(out)["claim_check"][0]
         assert c["status"] == "neither" and c["flagged"]
 
+    def test_a_resume_match_is_flagged_because_the_resume_is_never_shown_to_the_scorer(self):
+        out = _out(
+            claims=[
+                {
+                    "turn_idx": 1,
+                    "claim_quote": "I built a RAG pipeline",
+                    "matches": "resume",
+                }
+            ]
+        )
+        c = _assemble(out)["claim_check"][0]
+        assert c["status"] == "neither" and c["flagged"]
+
     def test_a_real_match_is_kept_unflagged(self):
         out = _out(
             claims=[
