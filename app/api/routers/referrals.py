@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
 from app.api.deps import CurrentUser, CurrentUserDep, SessionDep, require_role
 from app.services.referrals import finder, parsing, store
+from app.services.warmpath import finder as warmpath_finder
 
 router = APIRouter(tags=["referrals"])
 
@@ -130,3 +131,17 @@ async def find_referrals(
             "nothing here contacts anybody."
         ),
     }
+
+
+@router.get("/leads/{lead_id}/warm-paths")
+async def warm_paths(
+    lead_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    """Routes to this lead through people you already know, with an ask and a forwardable blurb.
+
+    Reads only; sends nothing. Cold email stays the fallback when there is no route.
+    """
+    found = await warmpath_finder.for_lead(session, user.ctx, lead_id)
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such lead.")
+    return found

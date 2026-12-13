@@ -711,6 +711,29 @@ async def _get_entity_edges(
     )
 
 
+async def _get_warm_paths(
+    session: AsyncSession, ctx: OrgContext, args: dict[str, Any]
+) -> tuple[str, Any]:
+    """Routes to one lead through people the owner already knows (ADR-114). Reads only."""
+    from app.services.warmpath import finder as warm
+
+    lead_id = _as_uuid(args.get("lead_id"), "lead_id")
+    found = await warm.for_lead(session, ctx, lead_id)
+    if found is None:
+        return "No such lead in this workspace.", None
+    if not found["routes"]:
+        return (
+            f"No warm route to {found['company']} from your own connections. Cold email is the "
+            "fallback.",
+            found,
+        )
+    lines = "\n".join(
+        f"- {r['why']} (score {r['score']})" + (f" [{r['source_url']}]" if r["source_url"] else "")
+        for r in found["routes"]
+    )
+    return protocol.untrusted(lines, source="warm-paths", id=str(lead_id)), found
+
+
 async def _list_signals(
     session: AsyncSession, ctx: OrgContext, args: dict[str, Any]
 ) -> tuple[str, Any]:
@@ -1220,6 +1243,20 @@ CATALOGUE: tuple[Tool, ...] = (
             "additionalProperties": False,
         },
         handler=_get_entity_edges,
+        returns_untrusted_text=True,
+    ),
+    Tool(
+        name="get_warm_paths",
+        title="Warm routes to a lead",
+        description=(
+            "People the owner already knows who could introduce them to one lead: someone at the "
+            "same company, or at an investor whose cited portfolio page lists it. Returns ranked "
+            "routes with a reason each, a message to the connection and a short forwardable "
+            "blurb. Nothing is sent. Cold email is the fallback when there is no route. "
+            f"{UNTRUSTED_NOTE}"
+        ),
+        input_schema=_uuid_arg("lead_id", "The lead's id."),
+        handler=_get_warm_paths,
         returns_untrusted_text=True,
     ),
     Tool(

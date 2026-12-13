@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S44 - warm paths - 2026-12-13.** ADR-114, slice 4. A lead's screen shows who you know at the company or at an investor that lists it, with a message to them and a short note they can forward. Add investor pages as files in `data/investor_portfolios/` (each needs its source page). No migration. Redeploy API and dashboard.
+
 **S43 - earlier signals - 2026-12-13. Migration `e5a7c1d93b24` (additive).** ADR-115, slice 5. Watch a company's public GitHub organisation for a burst of pushes, and save funding rounds, new leaders or team changes you saw, each with its source page. The Signals screen shows why each one is worth a look. Redeploy API and dashboard and run the migration (`deploy.sh`).
 
 **S42 - edit trend and style lessons - 2026-12-13.** ADR-112, slice 2. Overview shows 'Drafts learning your voice': edits learned from out of 30, and whether the edit ratio is shrinking. Greeting, sign-off, contraction and sentence-length habits now become proposed lessons you approve. No migration. Redeploy API and dashboard.
