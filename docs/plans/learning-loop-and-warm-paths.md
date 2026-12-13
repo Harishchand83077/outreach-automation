@@ -87,3 +87,15 @@ Rollback for each migration is its downgrade; slice 3 is also disabled by `DELET
 - A single user's volume will not make claim-level results statistically significant for months. The product says so on the screen instead of showing a confident rate.
 - Silence stays censored, never a loss.
 - Edit-based learning learns the user's taste, not what recipients prefer; the two are shown side by side so they are not confused.
+
+## What was built, and where it differs from the plan (2026-12-13)
+
+| Slice | PR | Differences from the plan |
+|---|---|---|
+| 1 What works | #249 merged | No `message_features` table: attribution is computed on read from `drafts.claims` and `lead_outcomes`, so there is nothing to backfill. Hints only; no `draft_lessons` proposals yet. |
+| 2 Edit trend and style | #250 merged | As planned. Style lessons are greeting, sign-off, contractions and sentence length. The 8-lesson prompt cap is not built yet. |
+| 5 Early signals | #251 | No news scraping, no team-page name diff (ADR-054 keeps only a hash). GitHub bursts counted in pushes, unauthenticated. Funding and leadership are saved by a person with a source page. |
+| 4 Warm paths | #252 | Routes: same company, or an investor from an owner-written, cited portfolio file. Shared GitHub and alumni of the target person are not built (no data). `prefer_warm` per campaign is not built. |
+| 3 Earned autonomy | #253 `needs-human` | Segment is a campaign. Revocation inputs are opt-outs/hostile replies, bounces, edit trend and validation failures; the mailbox-health input is not used (the send guard and mailbox pauses already stop sends). |
+
+Later, if the numbers justify it: persist what-works hints as approvable lessons, a team-page diff decision, per-campaign `prefer_warm`, and Thompson-sampling allocation (opt-in).
