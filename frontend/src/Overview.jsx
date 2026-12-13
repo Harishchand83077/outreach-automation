@@ -27,6 +27,7 @@ import { Link } from "./router";
 import { motion } from "framer-motion";
 
 import NextBestAction from "./NextBestAction";
+import WhatWorks from "./WhatWorks";
 
 import { ActivityChart, Icons, SkeletonList } from "./ui";
 
@@ -425,6 +426,8 @@ export default function Overview({ onError, mayAdminister }) {
             </div>
           </section>
         ) : null}
+
+        <WhatWorks />
 
         {/* ---------------------------------------------------------- no campaign yet */}
         {campaigns.asked && list.length === 0 ? (

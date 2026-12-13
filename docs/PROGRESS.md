@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S41 - what works - 2026-12-13.** ADR-111, slice 1 of `docs/plans/learning-loop-and-warm-paths.md` (five ideas: outcome learning, edit learning, earned autonomy, warm paths, early signals). Overview shows positive replies by angle, evidence kind and single claim, with floors and no false winners. No migration. Redeploy API and dashboard. Next: S42 edit trend and style lessons, then early signals, warm paths, and earned autonomy last (`needs-human`).
+
 **S39 - free voice, phase B - 2026-12-10.** ADR-110. Voice answers are recorded in the browser (any modern browser), transcribed through Groq's free Whisper using the existing GROQ_API_KEY, audio never stored. Falls back to the browser recogniser without a key. Stacked on phase A (#246). No migration. Redeploy API and dashboard.
 
 **S38 - Interview Room v2, phase A - 2026-12-10.** ADR-109, plan in `docs/plans/interview-room-v2.md`. Scoring now runs in the request with the failure reason shown (queue is the fallback), quick metrics appear at once, an active session can be resumed after a refresh. Next: phase B, free voice via Groq Whisper. No migration. Redeploy API and dashboard.

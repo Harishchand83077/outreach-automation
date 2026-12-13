@@ -39,6 +39,7 @@ from app.api.routers import (
     health,
     imports,
     inbox,
+    insights,
     interviews,
     jobposts,
     mcp,
@@ -228,6 +229,7 @@ def create_app(settings: Settings | None = None, *, limiter: RateLimit | None = 
     application.include_router(resumes.router, prefix="/api/v1")
     application.include_router(searchkeys.router, prefix="/api/v1")
     application.include_router(signals.router, prefix="/api/v1")
+    application.include_router(insights.router, prefix="/api/v1")
     application.include_router(booking.router, prefix="/api/v1")
     application.include_router(operations.router, prefix="/api/v1")
     application.include_router(opportunities.router, prefix="/api/v1")

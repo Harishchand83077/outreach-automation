@@ -5815,3 +5815,7 @@ deterministic line already covers the slow case. **Rollback:** revert; no migrat
 **Why.** The browser recogniser works only in Chrome and Edge and sends audio to its vendor under terms we do not control. Whisper works in every browser and is more accurate on Indian-accented English. One account, free tier: hard rules 5 and 8 hold.
 
 **Risk / rollback.** Free-tier limits return a sentence and the person types instead. Revert the PR to return to browser recognition only.
+
+## ADR-111 — What works: attribution computed on read, hints not winners
+
+Plan: `docs/plans/learning-loop-and-warm-paths.md`. The first email's evidence is already stored (`drafts.claims`, each mapped to `pp<n>` or `hook:<id>`) and so is the lead's outcome, so attribution is a read-only query grouped by angle, evidence kind, single claim and campaign kind. **No new table and no model**: the angle is arithmetic over cited evidence, and a model asked what an email's angle was would answer fluently about an email it did not read (ADR-059's reasoning). Pending leads are excluded, `no_reply_after_window` counts as "no positive yet", bounces and auto-replies are excluded. A rate prints only after 5 settled sends; a group is called ahead only when its 80 percent Wilson lower bound clears the runner-up's upper bound with 15 settled sends each, and then only as text. Nothing changes a prompt or an allocation. `GET /insights/what-works`; a card on Overview. Rollback: revert; no migration.
