@@ -10,6 +10,7 @@ import { motion } from "framer-motion";
 
 import { getJson, postJson } from "./api";
 import { navigate } from "./router";
+import WarmPaths from "./WarmPaths";
 import { Drawer, Icons, PageHeader, SkeletonList, stateTone } from "./ui";
 
 const LEADS_PAGE = 25;
@@ -578,6 +579,7 @@ function LeadDetail({ leadId, onClose, onError, onToast, onChanged }) {
         </button>
       </div>
 
+      <WarmPaths leadId={leadId} />
       <Brief leadId={leadId} onError={onError} />
 
       <h3 className="section-title">Messages</h3>
