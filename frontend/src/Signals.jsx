@@ -43,6 +43,10 @@ export default function Signals({ onError, onToast, mayAdminister }) {
   const [source, setSource] = useState("");
   const [slug, setSlug] = useState("");
   const [careers, setCareers] = useState("");
+  const [github, setGithub] = useState("");
+  const [capKind, setCapKind] = useState("funding");
+  const [capTitle, setCapTitle] = useState("");
+  const [capUrl, setCapUrl] = useState("");
   const [busy, setBusy] = useState(false);
 
   const sources = watchlist.data?.sources || [];
@@ -57,6 +61,7 @@ export default function Signals({ onError, onToast, mayAdminister }) {
         ats_source: source || null,
         ats_slug: slug || null,
         careers_url: careers || null,
+        github_org: github || null,
       },
     })
       .then((body) => {
@@ -64,8 +69,25 @@ export default function Signals({ onError, onToast, mayAdminister }) {
         setLabel("");
         setSlug("");
         setCareers("");
+        setGithub("");
         onToast(body.note);
         watchlist.reload();
+      })
+      .catch(onError)
+      .finally(() => setBusy(false));
+  };
+
+  const capture = (event) => {
+    event.preventDefault();
+    setBusy(true);
+    postJson("/signals/capture", {
+      json: { domain, kind: capKind, title: capTitle, source_url: capUrl },
+    })
+      .then((body) => {
+        onToast(body.created ? "Signal saved." : "You had already saved that one.");
+        setCapTitle("");
+        setCapUrl("");
+        signals.reload();
       })
       .catch(onError)
       .finally(() => setBusy(false));
@@ -112,6 +134,7 @@ export default function Signals({ onError, onToast, mayAdminister }) {
                     <strong>{row.title}</strong>{" "}
                     <span className="badge">{row.kind}</span>
                     <span className="badge">{row.source}</span>
+                    {row.why ? <div className="hint">{row.why}</div> : null}
                     <div className="hint">
                       {row.domain}
                       {row.observed_at
@@ -393,6 +416,16 @@ export default function Signals({ onError, onToast, mayAdminister }) {
                 placeholder="https://acme.example/careers"
               />
             </Field>
+            <Field
+              label="GitHub organisation"
+              hint="Optional. Once a day we count the organisation's public pushes and flag a sudden jump. Public data, no login, nothing stored but the signal."
+            >
+              <input
+                value={github}
+                onChange={(event) => setGithub(event.target.value)}
+                placeholder="acme-inc"
+              />
+            </Field>
             <button
               type="submit"
               className="btn"
@@ -400,6 +433,43 @@ export default function Signals({ onError, onToast, mayAdminister }) {
               disabled={busy || !domain}
             >
               Watch this company
+            </button>
+          </form>
+        ) : null}
+
+        {mayAdminister ? (
+          <form onSubmit={capture} style={{ marginTop: 18 }}>
+            <h3>Save something you saw</h3>
+            <p className="hint">
+              A funding round, a new engineering lead, a team change. Use the
+              company domain above, and give the page it came from. It only
+              adds a line to this list.
+            </p>
+            <Field label="What happened">
+              <select value={capKind} onChange={(e) => setCapKind(e.target.value)}>
+                <option value="funding">Funding</option>
+                <option value="leadership">New leader</option>
+                <option value="team_change">Team change</option>
+                <option value="launch">Launch</option>
+                <option value="news">News</option>
+              </select>
+            </Field>
+            <Field label="In a line">
+              <input value={capTitle} onChange={(e) => setCapTitle(e.target.value)} />
+            </Field>
+            <Field label="Source page">
+              <input
+                value={capUrl}
+                onChange={(e) => setCapUrl(e.target.value)}
+                placeholder="https://…"
+              />
+            </Field>
+            <button
+              type="submit"
+              className="btn"
+              disabled={busy || !domain || capTitle.length < 3 || !capUrl}
+            >
+              Save signal
             </button>
           </form>
         ) : null}

@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S43 - earlier signals - 2026-12-13. Migration `e5a7c1d93b24` (additive).** ADR-115, slice 5. Watch a company's public GitHub organisation for a burst of pushes, and save funding rounds, new leaders or team changes you saw, each with its source page. The Signals screen shows why each one is worth a look. Redeploy API and dashboard and run the migration (`deploy.sh`).
+
 **S42 - edit trend and style lessons - 2026-12-13.** ADR-112, slice 2. Overview shows 'Drafts learning your voice': edits learned from out of 30, and whether the edit ratio is shrinking. Greeting, sign-off, contraction and sentence-length habits now become proposed lessons you approve. No migration. Redeploy API and dashboard.
 
 **S41 - what works - 2026-12-13.** ADR-111, slice 1 of `docs/plans/learning-loop-and-warm-paths.md` (five ideas: outcome learning, edit learning, earned autonomy, warm paths, early signals). Overview shows positive replies by angle, evidence kind and single claim, with floors and no false winners. No migration. Redeploy API and dashboard. Next: S42 edit trend and style lessons, then early signals, warm paths, and earned autonomy last (`needs-human`).

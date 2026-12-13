@@ -12,7 +12,9 @@ and is a separate, explicit act.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, status
@@ -20,6 +22,7 @@ from sqlalchemy import select
 
 from app.api.deps import CurrentUser, CurrentUserDep, SessionDep, require_role
 from app.db.models import SIGNAL_KINDS, SIGNAL_STATES, Lead, SignalEvent, WatchlistEntry
+from app.domain import early_signals
 from app.services.graph import store as graph
 from app.services.jobposts import terms
 from app.services.signals import intake, watchlist
@@ -35,6 +38,7 @@ def _entry(row: WatchlistEntry) -> dict[str, Any]:
         "ats_source": row.ats_source,
         "ats_slug": row.ats_slug,
         "careers_url": row.careers_url,
+        "github_org": row.github_org,
         # Reported so the screen can tell a page that has never changed from one we are not
         # allowed to read. A watch that silently never updates is the thing this avoids.
         "page_polled_at": row.page_polled_at.isoformat() if row.page_polled_at else None,
@@ -57,6 +61,8 @@ def _signal(row: SignalEvent, *, lead_name: str | None = None) -> dict[str, Any]
         "source": row.source,
         "title": row.title,
         "url": row.url,
+        "why": early_signals.why_it_matters(row.kind),
+        "fresh": early_signals.is_fresh(row.kind, row.observed_at, datetime.now(UTC)),
         "state": row.state,
         "lead_id": str(row.lead_id) if row.lead_id else None,
         # So the screen can say who to write to rather than printing an id, and say plainly when
@@ -122,6 +128,7 @@ async def watch_a_company(
     ats_slug: Annotated[str | None, Body(embed=True)] = None,
     careers_url: Annotated[str | None, Body(embed=True)] = None,
     campaign_id: Annotated[uuid.UUID | None, Body(embed=True)] = None,
+    github_org: Annotated[str | None, Body(embed=True)] = None,
 ) -> dict[str, Any]:
     """Watch a company, and poll its board if it has one we can read.
 
@@ -139,6 +146,7 @@ async def watch_a_company(
             ats_slug=ats_slug,
             careers_url=careers_url,
             campaign_id=campaign_id,
+            github_org=github_org,
         )
     except watchlist.WatchRefused as exc:
         await session.rollback()
@@ -230,6 +238,62 @@ async def list_signals(
         # The number worth opening the screen for: a company with a reason to be written to and
         # nobody to write to is what the contact lookup is for, and a count makes that visible.
         "without_a_lead": sum(1 for row in rows if row.lead_id is None),
+    }
+
+
+@router.post("/signals/capture", status_code=status.HTTP_201_CREATED)
+async def capture_a_signal(
+    user: Annotated[CurrentUser, Depends(require_role("admin"))],
+    session: SessionDep,
+    domain: Annotated[str, Body(embed=True)],
+    kind: Annotated[str, Body(embed=True)],
+    title: Annotated[str, Body(embed=True, min_length=3, max_length=300)],
+    source_url: Annotated[str, Body(embed=True)],
+) -> dict[str, Any]:
+    """Record something a person saw, such as a funding round or a new engineering lead.
+
+    **A source address is required** and the kind must be one a person may type in. The app reads
+    no news sites for this (no terms were read for them); the owner's own browser does, and the
+    signal carries the page it came from so it can be checked. It proposes a reason to write and
+    nothing else: no lead, draft or send comes from it.
+    """
+    if kind not in early_signals.MANUAL_KINDS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="kind must be one of " + ", ".join(early_signals.MANUAL_KINDS) + ".",
+        )
+    if not source_url.lower().startswith(("http://", "https://")):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Give the address of the page this came from.",
+        )
+    try:
+        entry, _ = await watchlist.add(session, user.ctx, domain=domain)
+    except watchlist.WatchRefused as exc:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    result = await intake.record(
+        session,
+        user.ctx,
+        entry,
+        [
+            intake.Candidate(
+                kind=kind,
+                source="manual",
+                external_id=hashlib.sha256(f"{kind}|{source_url}".encode()).hexdigest()[:40],
+                title=title,
+                url=source_url[:2000],
+                observed_at=datetime.now(UTC),
+            )
+        ],
+    )
+    await session.commit()
+    return {
+        "created": bool(result.created),
+        "already_known": result.already_known,
+        "signal": _signal(result.created[0]) if result.created else None,
     }
 
 

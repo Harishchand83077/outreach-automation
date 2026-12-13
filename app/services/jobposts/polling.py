@@ -29,6 +29,7 @@ class PollReport:
     #: Page polls, counted separately so a log line can say which half did nothing.
     pages_enqueued: int = 0
     pages_skipped: int = 0
+    github_enqueued: int = 0
 
 
 async def enqueue_due_polls(session: AsyncSession, *, now: datetime | None = None) -> PollReport:
@@ -64,6 +65,7 @@ async def enqueue_due_polls(session: AsyncSession, *, now: datetime | None = Non
         report.enqueued += 1
 
     await _enqueue_page_polls(session, report, moment=moment, cutoff=cutoff)
+    await _enqueue_github_polls(session, report, moment=moment, cutoff=cutoff)
     return report
 
 
@@ -105,3 +107,37 @@ async def _enqueue_page_polls(
             continue
         page.page_polled_at = moment
         report.pages_enqueued += 1
+
+
+#: A day's polls for public GitHub organisations, never more than this many per pass, so a large
+#: watchlist cannot spend an address's 60-an-hour allowance in one go (ADR-115).
+GITHUB_PER_PASS = 20
+
+
+async def _enqueue_github_polls(
+    session: AsyncSession, report: PollReport, *, moment: datetime, cutoff: datetime
+) -> None:
+    orgs = (
+        await session.scalars(
+            select(WatchlistEntry)
+            .where(
+                WatchlistEntry.github_org.is_not(None),
+                WatchlistEntry.paused.is_(False),
+                (WatchlistEntry.github_polled_at.is_(None))
+                | (WatchlistEntry.github_polled_at < cutoff),
+            )
+            .limit(GITHUB_PER_PASS)
+        )
+    ).all()
+    for entry in orgs:
+        job = await queue.enqueue(
+            session,
+            org_id=entry.org_id,
+            kind=JobKind.POLL_GITHUB_ORG,
+            payload={"watchlist_id": str(entry.id)},
+            dedupe_key=f"github:{entry.id}",
+        )
+        if job is None:
+            continue
+        entry.github_polled_at = moment
+        report.github_enqueued += 1

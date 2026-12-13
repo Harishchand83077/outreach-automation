@@ -18,6 +18,7 @@ from app.db.models import WatchedBoard, WatchlistEntry
 from app.db.repo import OrgContext
 from app.services.jobposts import boards, terms
 from app.services.research.net import company_domain
+from app.services.signals import github
 
 #: **Asked of `terms.py` rather than derived from the source list.** This used to be "every
 #: source except `pasted`", which is a guess about what we may poll dressed as a fact: it would
@@ -51,6 +52,7 @@ async def add(
     ats_slug: str | None = None,
     careers_url: str | None = None,
     campaign_id: uuid.UUID | None = None,
+    github_org: str | None = None,
 ) -> tuple[WatchlistEntry, bool]:
     """Watch a company. Returns `(row, created)`; watching twice updates rather than fails.
 
@@ -84,6 +86,12 @@ async def add(
             "something changed."
         )
 
+    gh = (github_org or "").strip().strip("/") or None
+    if gh and gh.lower().startswith("https://github.com/"):
+        gh = gh[len("https://github.com/") :].split("/")[0] or None
+    if gh and not github.valid_org(gh):
+        raise WatchRefused("that is not a GitHub organisation name.")
+
     existing = await session.scalar(
         select(WatchlistEntry).where(
             WatchlistEntry.org_id == ctx.org_id, WatchlistEntry.domain == key
@@ -105,6 +113,9 @@ async def add(
             existing.careers_url = page
         if campaign_id is not None:
             existing.campaign_id = campaign_id
+        if gh and gh != existing.github_org:
+            existing.github_org = gh
+            existing.github_polled_at = None
         await _ensure_board(session, ctx, existing)
         await session.flush()
         return existing, False
@@ -117,6 +128,7 @@ async def add(
         ats_slug=slug,
         careers_url=page,
         campaign_id=campaign_id,
+        github_org=gh,
     )
     session.add(row)
     await session.flush()
