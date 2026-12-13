@@ -28,6 +28,7 @@ import { motion } from "framer-motion";
 
 import NextBestAction from "./NextBestAction";
 import WhatWorks from "./WhatWorks";
+import EditTrend from "./EditTrend";
 
 import { ActivityChart, Icons, SkeletonList } from "./ui";
 
@@ -427,6 +428,7 @@ export default function Overview({ onError, mayAdminister }) {
           </section>
         ) : null}
 
+        <EditTrend />
         <WhatWorks />
 
         {/* ---------------------------------------------------------- no campaign yet */}

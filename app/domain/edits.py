@@ -95,6 +95,27 @@ def describe(
                 )
             )
 
+    # **Style, from the words the reviewer typed.** Each is a count or a first word, so it is
+    # checkable by reading the two texts, and each says how to *write*, never what is true.
+    b_open, a_open = _opening(before_body), _opening(after_body)
+    if b_open and a_open and b_open != a_open:
+        found.append(Observation(f"greeting:{a_open}", f"Reviewers open with “{a_open}”."))
+    b_close, a_close = _closing(before_body), _closing(after_body)
+    if b_close and a_close and b_close != a_close:
+        found.append(Observation(f"signoff:{a_close}", f"Reviewers sign off with “{a_close}”."))
+    gained = _contractions(after_body) - _contractions(before_body)
+    if gained >= 2:
+        found.append(Observation("contractions_added", "Reviewers add contractions (it is, I am)."))
+    elif gained <= -2:
+        found.append(Observation("contractions_removed", "Reviewers expand contractions."))
+    b_len, a_len = _avg_sentence_words(before_body), _avg_sentence_words(after_body)
+    if b_len and a_len and a_len <= b_len * 0.8:
+        found.append(
+            Observation(
+                "sentences_shortened", f"Sentences cut from {b_len:.0f} to {a_len:.0f} words."
+            )
+        )
+
     # **Whole sentences that disappeared.** A removed sentence is the clearest signal a reviewer
     # gives: they read it and decided it should not be sent. A changed sentence is ambiguous --
     # it might be a typo -- so only removals are reported.
@@ -107,6 +128,42 @@ def describe(
         found.append(Observation(f"removed:{_flatten(sentence)}", f"Removed: “{sentence.strip()}”"))
 
     return found
+
+
+_GREETING = frozenset({"hi", "hello", "hey", "dear", "namaste", "good"})
+_CLOSING = frozenset(
+    {"thanks", "thank", "best", "regards", "cheers", "warmly", "sincerely", "warm", "kind"}
+)
+
+
+def _opening(body: str) -> str:
+    """The greeting word of the first line, when the first line is a short greeting."""
+    first = next((ln for ln in (body or "").splitlines() if ln.strip()), "")
+    w = words(first)
+    return w[0] if w and w[0] in _GREETING and len(w) <= 5 else ""
+
+
+def _closing(body: str) -> str:
+    """The first word of the sign-off, when one of the last lines is a recognised sign-off."""
+    for ln in reversed([ln for ln in (body or "").splitlines() if ln.strip()][-4:]):
+        w = words(ln)
+        if w and w[0] in _CLOSING:
+            return w[0]
+    return ""
+
+
+def _contractions(text: str) -> int:
+    return len(
+        re.findall(
+            r"\b(?:\w+n't|\w+'(?:re|ve|ll|m|d)|it's|that's|there's|here's|what's|let's)\b",
+            (text or "").lower(),
+        )
+    )
+
+
+def _avg_sentence_words(text: str) -> float:
+    parts = sentences(text)
+    return sum(len(words(p)) for p in parts) / len(parts) if parts else 0.0
 
 
 def _flatten(text: str) -> str:
@@ -170,7 +227,12 @@ def as_instruction(pattern: Pattern) -> str:
     """
     if pattern.kind.startswith("removed:"):
         return f"Reviewers keep deleting this sentence, so do not write it: {pattern.detail}"
+    if pattern.kind.startswith(("greeting:", "signoff:")):
+        return f"{pattern.detail} Write it that way."
     return {
+        "contractions_added": "Reviewers add contractions. Write the way people talk.",
+        "contractions_removed": "Reviewers expand contractions. Write more formally.",
+        "sentences_shortened": "Reviewers keep shortening sentences. Write shorter ones.",
         "subject_shortened": "Reviewers keep shortening the subject. Write a shorter one.",
         "subject_lengthened": "Reviewers keep lengthening the subject. Be more specific in it.",
         "subject_reworded": "Reviewers keep rewording the subject. Try a plainer one.",
