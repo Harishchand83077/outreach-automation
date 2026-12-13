@@ -30,6 +30,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.db import queue
 from app.services import outcomes
+from app.services.autonomy import store as autonomy_store
 from app.services.campaign_clock import run_campaign_clock
 from app.services.deliverability.health import run_health_pass
 from app.services.jobposts.polling import enqueue_due_polls
@@ -74,6 +75,8 @@ class SchedulerReport:
     #: Mailboxes this pass paused on their bounce rate. It never resumes one (ADR-034).
     mailboxes_paused: int = 0
     feed_polls_queued: int = 0
+    auto_approved: int = 0
+    autonomy_revoked: int = 0
     alerts: list[str] = field(default_factory=list)
 
 
@@ -189,6 +192,16 @@ class Scheduler(WorkerTask):
             report.feed_polls_queued = polls.enqueued
         except Exception as exc:
             logger.warning("the feed poll pass failed", extra={"error": type(exc).__name__})
+
+        # Standing approvals the owner granted (ADR-113). Does nothing unless one exists, and a
+        # failure here must never stop the rest of housekeeping or approve anything.
+        try:
+            async with self.ctx.session_factory() as session, session.begin():
+                auto = await autonomy_store.run_pass(session)
+            report.auto_approved = auto["approved"]
+            report.autonomy_revoked = auto["revoked"]
+        except Exception as exc:
+            logger.warning("the autonomy pass failed", extra={"error": type(exc).__name__})
 
         await self._maybe_warn_about_grants(report, now)
         await self._maybe_retain(report, now)

@@ -29,6 +29,7 @@ import { motion } from "framer-motion";
 import NextBestAction from "./NextBestAction";
 import WhatWorks from "./WhatWorks";
 import EditTrend from "./EditTrend";
+import Autonomy from "./Autonomy";
 
 import { ActivityChart, Icons, SkeletonList } from "./ui";
 
@@ -152,7 +153,7 @@ function FunnelRow({ label, value, of, terminal }) {
   );
 }
 
-export default function Overview({ onError, mayAdminister }) {
+export default function Overview({ onError, onToast, mayAdminister, mayOwn }) {
   const campaigns = useAsked("/campaigns", onError);
   const queue = useAsked("/review/drafts?limit=1", onError);
   const signals = useAsked("/signals?state=new", onError);
@@ -429,6 +430,7 @@ export default function Overview({ onError, mayAdminister }) {
         ) : null}
 
         <EditTrend />
+        <Autonomy mayOwn={mayOwn} mayAdminister={mayAdminister} onError={onError} onToast={onToast} />
         <WhatWorks />
 
         {/* ---------------------------------------------------------- no campaign yet */}

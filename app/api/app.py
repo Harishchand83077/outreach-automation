@@ -29,6 +29,7 @@ from fastapi.responses import JSONResponse, Response
 from app.api.deps import get_session, session_dependency
 from app.api.ratelimit import RateLimit
 from app.api.routers import (
+    autonomy,
     autopilot,
     booking,
     campaigns,
@@ -230,6 +231,7 @@ def create_app(settings: Settings | None = None, *, limiter: RateLimit | None = 
     application.include_router(searchkeys.router, prefix="/api/v1")
     application.include_router(signals.router, prefix="/api/v1")
     application.include_router(insights.router, prefix="/api/v1")
+    application.include_router(autonomy.router, prefix="/api/v1")
     application.include_router(booking.router, prefix="/api/v1")
     application.include_router(operations.router, prefix="/api/v1")
     application.include_router(opportunities.router, prefix="/api/v1")
