@@ -350,6 +350,8 @@ class TestTheRoutes:
             "source",
             "title",
             "url",
+            "why",
+            "fresh",
             "state",
             "lead_id",
             "lead_name",
