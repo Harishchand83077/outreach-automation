@@ -1227,7 +1227,15 @@ class JobPost(Base):
 #: constraint is where a vocabulary belongs and because a producer added later should not need a
 #: migration. That is the honesty `mailbox_health.complaint_rate` already keeps: a column with no
 #: writer is fine when it says so, and one holding a zero that means "we cannot see this" is not.
-SIGNAL_KINDS: tuple[str, ...] = ("hiring", "news", "launch", "funding")
+SIGNAL_KINDS: tuple[str, ...] = (
+    "hiring",
+    "news",
+    "launch",
+    "funding",
+    "leadership",
+    "team_change",
+    "commit_burst",
+)
 
 #: What has been done about a signal. `new` until somebody looks; `acted` once they have used it;
 #: `dismissed` when they decided it was not worth an email.
@@ -1283,6 +1291,10 @@ class WatchlistEntry(Base):
     #: a watchlist entry: it is what carries the pause, the domain and the lead match, and a
     #: second table would have needed its own copy of all three and produced two answers to
     #: "which companies do we watch".
+    #: A public GitHub organisation to watch for bursts of pushes (ADR-115). Unauthenticated, one
+    #: request a day. NULL means not watched; nothing about the organisation is stored but signals.
+    github_org: Mapped[str | None] = mapped_column(String(39))
+    github_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     careers_url: Mapped[str | None] = mapped_column(String(2000))
     #: SHA-256 of that page's visible text. **The hash and never the text**: storing the page
     #: would make this a crawler with a cache -- somebody else's copy of their own site, in our

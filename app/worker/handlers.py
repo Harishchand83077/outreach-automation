@@ -43,6 +43,7 @@ from app.db.models import (
 from app.db.queue import JobKind, enqueue
 from app.db.repo import OrgContext
 from app.db.state import record_event, transition
+from app.domain import early_signals
 from app.domain.campaign import CampaignSettings
 from app.domain.kinds import sender_for
 from app.domain.persona import Persona
@@ -71,6 +72,7 @@ from app.services.research.service import research_lead
 from app.services.resume import store as resume_store
 from app.services.resume import tailor
 from app.services.resume.pdf import PdfTooLarge, render_pdf
+from app.services.signals import github as github_signals
 from app.services.signals import intake as signal_intake
 from app.worker.context import WorkerContext
 
@@ -904,6 +906,47 @@ async def handle_poll_careers_page(ctx: WorkerContext, session: AsyncSession, jo
     )
 
 
+async def handle_poll_github_org(ctx: WorkerContext, session: AsyncSession, job: Job) -> None:
+    """Count a watched organisation's public pushes and flag a burst (ADR-115).
+
+    Pure arithmetic over timestamps (`early_signals.commit_burst`); no repository content is read
+    or stored. A rate limit is transient (raised so it is retried); an unknown organisation is
+    permanent and is noted on the log, not turned into a signal.
+    """
+    wid = str((job.payload or {}).get("watchlist_id") or "")
+    if not wid:
+        raise PermanentFailure("a GitHub poll needs a watchlist id")
+    entry = await session.get(WatchlistEntry, uuid.UUID(wid))
+    if entry is None or entry.org_id != job.org_id or not entry.github_org:
+        return
+    try:
+        times = await github_signals.push_times(entry.github_org)
+    except github_signals.GithubRefused as exc:
+        logger.info("github org refused", extra={"watchlist_id": wid, "reason": str(exc)})
+        return
+    except github_signals.GithubUnavailable as exc:
+        raise RuntimeError(str(exc)) from exc
+    now = datetime.now(UTC)
+    burst = early_signals.commit_burst(times, now=now)
+    if burst is None:
+        return
+    await signal_intake.record(
+        session,
+        OrgContext(org_id=job.org_id),
+        entry,
+        [
+            signal_intake.Candidate(
+                kind="commit_burst",
+                source="github",
+                external_id=f"{entry.github_org}:{burst.week}",
+                title=f"{entry.label or entry.domain}: {burst.title}",
+                url=f"https://github.com/{entry.github_org}",
+                observed_at=now,
+            )
+        ],
+    )
+
+
 HANDLERS: dict[str, Handler] = {
     JobKind.RESEARCH_LEAD: handle_research_lead,
     JobKind.DRAFT_LEAD: handle_draft_lead,
@@ -911,6 +954,7 @@ HANDLERS: dict[str, Handler] = {
     JobKind.DRAFT_REPLY: handle_draft_reply,
     JobKind.POLL_ATS_FEED: handle_poll_ats_feed,
     JobKind.POLL_CAREERS_PAGE: handle_poll_careers_page,
+    JobKind.POLL_GITHUB_ORG: handle_poll_github_org,
     JobKind.TAILOR_RESUME: handle_tailor_resume,
     JobKind.SCORE_FIT: handle_score_fit,
     JobKind.PURSUE_POSTING: handle_pursue_posting,

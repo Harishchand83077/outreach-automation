@@ -47,6 +47,8 @@ class JobKind:
     #: inside the feed poll, because the two fail differently: a board answers JSON we parse,
     #: and a page answers HTML we only hash, so a broken page must not look like a broken board.
     POLL_CAREERS_PAGE = "poll_careers_page"
+    #: Count a watched organisation's public pushes and flag a burst (ADR-115).
+    POLL_GITHUB_ORG = "poll_github_org"
     #: Ask a model which confirmed facts belong in a resume for one posting (F20). Its own kind
     #: so a backlog of resumes cannot starve drafting, which is what actually sends email.
     TAILOR_RESUME = "tailor_resume"
