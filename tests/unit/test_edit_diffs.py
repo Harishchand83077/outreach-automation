@@ -143,3 +143,29 @@ class TestTheInstruction:
     def test_a_removed_sentence_becomes_do_not_write_this(self) -> None:
         pattern = edits.Pattern("removed:i hope this finds you well", 4, "Removed: “x”", ("a",))
         assert "do not write it" in edits.as_instruction(pattern)
+
+
+class TestStyle:
+    def test_a_changed_greeting_and_signoff_are_seen(self):
+        before = "Hello Asha,\n\nI built a thing.\n\nRegards,\nSam"
+        after = "Hi Asha,\n\nI built a thing.\n\nThanks,\nSam"
+        kinds = _kinds(_describe(before, after))
+        assert {"greeting:hi", "signoff:thanks"} <= kinds
+
+    def test_same_greeting_is_not_an_observation(self):
+        text = "Hi Asha,\n\nI built a thing.\n\nThanks,\nSam"
+        assert not [
+            k for k in _kinds(_describe(text, text)) if k.startswith(("greeting", "signoff"))
+        ]
+
+    def test_contractions_and_sentence_length(self):
+        before = "I am writing to you because I have been looking at your company for some time now and I am impressed."  # noqa: E501
+        after = "I'm writing because I've followed your work. It's good. I'm impressed."
+        kinds = _kinds(_describe(before, after))
+        assert "contractions_added" in kinds and "sentences_shortened" in kinds
+
+    def test_style_lines_say_how_to_write_not_what_is_true(self):
+        from app.domain.edits import Pattern, as_instruction
+
+        line = as_instruction(Pattern("greeting:hi", 4, "Reviewers open with “hi”.", ("a",)))
+        assert "Write it that way" in line
