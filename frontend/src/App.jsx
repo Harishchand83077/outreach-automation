@@ -762,7 +762,7 @@ function Dashboard({ session }) {
           <ErrorBoundary resetKey={path} label={view}>
             <div key={view} className="screen-enter">
             {view === "overview" ? (
-              <Overview onError={handle} mayAdminister={mayAdminister} />
+              <Overview onError={handle} onToast={toast} mayAdminister={mayAdminister} mayOwn={isOwner} />
             ) : view === "new" ? (
               <NewCampaign
                 onError={handle}

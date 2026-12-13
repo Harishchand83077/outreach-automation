@@ -3125,6 +3125,42 @@ class AutopilotSettings(Base):
     )
 
 
+class AutonomyGrant(Base):
+    """Standing approval for one campaign's first emails, offered by the system and granted by the
+    owner (ADR-113). **Dark by default: no row means every draft waits for a person.**
+
+    A grant replaces only the click on a draft that already passed validation and the claim check.
+    It never covers replies or follow-ups, and every send still passes the single send guard. It is
+    revoked by the owner at any time, or by code when the record goes bad (`domain.autonomy`).
+    """
+
+    __tablename__ = "autonomy_grants"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    campaign_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.campaigns.id", ondelete="CASCADE"), nullable=False
+    )
+    #: `offered` (system noticed eligibility), `granted` (owner said yes), `revoked`.
+    state: Mapped[str] = mapped_column(String(10), nullable=False, default="offered")
+    #: The numbers the decision rested on, stored so the owner approved what they saw.
+    basis: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    granted_by: Mapped[str | None] = mapped_column(String(320))
+    granted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("org_id", "campaign_id", name="uq_autonomy_grants_campaign"),
+        CheckConstraint(
+            "state IN ('offered','granted','revoked')", name="ck_autonomy_grants_state"
+        ),
+    )
+
+
 Index("ix_lead_notes_lead_id", LeadNote.lead_id)
 Index("ix_resume_versions_opportunity_id", ResumeVersion.opportunity_id)
 Index("ix_applications_opportunity_id", Application.opportunity_id)
