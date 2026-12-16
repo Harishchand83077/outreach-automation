@@ -20,7 +20,33 @@ const SERIES = Array.from({ length: 21 }, (_, i) => ({
   replies: (i * 3) % 5,
 }));
 
+const PEOPLE = [
+  ["Asha Rao", "Lumen Pay", "new"], ["Vikram Shah", "Cartly", "drafted"], ["Neha Iyer", "Stackfold", "approved"],
+  ["Rohan Mehta", "Pixelhive", "sent"], ["Isha Nair", "Quillbase", "replied"], ["Karan Verma", "Fleetly", "sent"],
+  ["Meera Joshi", "Beacon Labs", "meeting_booked"], ["Arjun Das", "Orbit HQ", "researching"],
+];
+const LEADS = PEOPLE.map(([n, c, state], i) => ({
+  id: `l${i}`, email: `${n.split(" ")[0].toLowerCase()}@example.com`, full_name: n, company_name: c,
+  state, paused: i === 5, next_action_at: i % 2 ? "2026-12-18T05:30:00Z" : null,
+}));
+const DRAFTS = PEOPLE.slice(0, 5).map(([n, c], i) => ({
+  draft_id: `d${i}`, kind: i === 4 ? "reply" : "first", version: 1, status: i === 2 ? "validation_failed" : "pending",
+  subject: `Quick idea for ${c}`,
+  body: `Hi ${n.split(" ")[0]},
+
+I read that ${c} opened three engineering roles this month, which usually means the roadmap is moving faster than the team.
+
+We build web and mobile products for early-stage teams and could take a scoped piece off your plate. Worth a 20-minute call this week?
+
+Thanks,
+Sanket`,
+  lead: { full_name: n, email: `${n.split(" ")[0].toLowerCase()}@example.com`, company_name: c },
+  claims: [], evidence: [],
+}));
+
 const ROUTES = [
+  [/^\/review\/drafts$/, { drafts: DRAFTS, total: DRAFTS.length, next_cursor: null }],
+  [/^\/campaigns\/[^/]+\/leads$/, { leads: LEADS, total: LEADS.length, next_cursor: null }],
   [/^\/autonomy$/, { campaigns: [], granted: 0, note: "" }],
   [/^\/insights\//, { sent: 0, dimensions: {} }],
   [/^\/campaigns\/[^/]+\/stats$/, { leads_total: 240, leads_emailed: 118, emails_sent: 118, replied: 19, meetings_booked: 4, bounced: 2, opted_out: 1 }],
@@ -30,7 +56,6 @@ const ROUTES = [
   [/^\/me$/, { email: "founder@example.com", role: "owner", org_name: "Arkvane", workspaces: [], platform_operator: false }],
   [/^\/campaigns$/, { campaigns: CAMPAIGNS }],
   [/^\/campaigns\/overview/, { campaigns: CAMPAIGNS }],
-  [/^\/review\/drafts/, { total: 7, items: [], drafts: [] }],
   [/^\/admin\/needs-attention/, { items: [], total: 0 }],
 ];
 

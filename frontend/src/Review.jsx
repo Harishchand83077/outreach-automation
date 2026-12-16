@@ -281,6 +281,8 @@ export default function ReviewQueue({ campaignId, onError, onToast, onChanged })
         today&apos;s cap before anything leaves.
       </PageHeader>
 
+      {/* One glass toolbar: scope, progress, keys and bulk actions stay in reach while the list scrolls. */}
+      <div className="deck-bar">
       {/* Campaign filter — lets the reviewer scope the queue without leaving the screen */}
       {campaigns.length > 1 && (
         <div style={{ marginBottom: 12 }}>
@@ -409,6 +411,8 @@ export default function ReviewQueue({ campaignId, onError, onToast, onChanged })
           </button>
         </div>
       )}
+
+      </div>
 
       {shown === 0 ? (
         <Empty icon={Icons.check} title="Nothing waiting">
