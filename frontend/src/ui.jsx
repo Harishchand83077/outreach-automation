@@ -751,6 +751,22 @@ export function PageHeader({
   children,
   actions,
 }) {
+  // The explanation clamps to two lines with a More control (ADR-117): the words stay, they just
+  // stop standing between a person and the work on every visit. Only this paragraph clamps --
+  // banners, errors and empty states elsewhere never do.
+  const [open, setOpen] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const sub = useRef(null);
+  useEffect(() => {
+    if (open) return undefined;
+    const el = sub.current;
+    if (!el) return undefined;
+    const check = () => setOverflowing(el.scrollHeight > el.clientHeight + 1);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, [open, children]);
+
   return (
     <div className="page-head">
       <div className="page-head-text">
@@ -761,7 +777,18 @@ export function PageHeader({
           </div>
         ) : null}
         <h1 className="page-title">{title}</h1>
-        {children ? <p className="page-sub">{children}</p> : null}
+        {children ? (
+          <>
+            <p className="page-sub" data-open={open ? "true" : undefined} ref={sub}>
+              {children}
+            </p>
+            {overflowing || open ? (
+              <button type="button" className="page-more" onClick={() => setOpen((v) => !v)}>
+                {open ? "Less" : "More"}
+              </button>
+            ) : null}
+          </>
+        ) : null}
       </div>
       {actions ? <div className="page-actions">{actions}</div> : null}
     </div>
