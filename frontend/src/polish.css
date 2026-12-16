@@ -600,3 +600,67 @@ kbd {
 .stat:hover::after {
   opacity: 1;
 }
+
+
+/* ---- the activity chart: grows in, and answers the pointer */
+.chart {
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  border-color: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.chart-plot {
+  position: relative;
+}
+.chart .bar {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: bar-grow 600ms var(--ease-out) both;
+}
+.chart .bar[data-hot='true'] {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 80%, transparent));
+}
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+}
+.chart-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 3;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 2px;
+  min-width: 108px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.chart-tip[data-edge='left'] {
+  transform: translateX(-10%);
+}
+.chart-tip[data-edge='right'] {
+  transform: translateX(-90%);
+}
+.chart-tip strong {
+  color: var(--text);
+}
+.chart-tip i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart .bar {
+    animation: none;
+  }
+}

@@ -44,7 +44,42 @@ Sanket`,
   claims: [], evidence: [],
 }));
 
+const THREADS = PEOPLE.slice(0, 6).map(([n, c], i) => ({
+  lead_id: `l${i}`, lead_name: n, company: c, email: `${n.split(" ")[0].toLowerCase()}@example.com`,
+  folder: ["needs_reply", "interested", "drafts_waiting", "meeting_booked", "needs_reply", "out_of_office"][i],
+  has_pending_draft: i % 3 === 0, last_activity_at: `2026-12-1${i}T09:${10 + i}:00Z`,
+  snippet: "Thanks for reaching out, this looks interesting. Can we talk next week?",
+}));
+const OPPS = [
+  ["Senior Frontend Engineer", "lumenpay.example", "saved", 82], ["Staff Backend Engineer", "cartly.example", "preparing", 74],
+  ["Full-stack Developer", "stackfold.example", "applied", 68], ["Product Engineer", "pixelhive.example", "talking", 91],
+  ["Platform Engineer", "fleetly.example", "ready", 77], ["Mobile Engineer", "beacon.example", "offer", 88],
+].map(([title, d, status, s], i) => ({ id: `o${i}`, job_post_id: `p${i}`, title, company_domain: d, status, fit_score: s }));
+
+const DAYS = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"].map((weekday, i) => ({
+  weekday, date: `2026-12-${17 + i}`, sends: !["Sat", "Sun"].includes(weekday), used: 20 + i * 5, cap: 100,
+}));
 const ROUTES = [
+  [/^\/setup\/send-forecast$/, { days: DAYS, would_send_local: "Mon 10:12", timezone: "Asia/Kolkata", waited_for: [],
+    in_window_at: "10:12", window_start: "10:00", window_end: "17:30", cap_today: 100, sent_today: 24, mailbox: { email: "hello@example.com" }, gates: [] }],
+  [/^\/campaigns\/[^/]+\/experiment$/, { active: false, arms: [], variants: [], experiment: null }],
+  [/^\/campaigns\/[^/]+\/funnel$/, { note: "Counted from the record.", buckets: [
+    { key: "a", label: "Hiring signal", sent: 42, settled: 30, pending: 6, censored: 22, encouraging: 8, encouraging_rate: 0.27 },
+    { key: "b", label: "Funding news", sent: 31, settled: 24, pending: 4, censored: 19, encouraging: 5, encouraging_rate: 0.21 } ] }],
+  [/^\/campaigns\/[^/]+\/(attachment|mailboxes)$/, { attachment: null, mailboxes: [] }],
+  [/^\/inbox\/threads$/, { threads: THREADS, total: THREADS.length, next_cursor: null }],
+  [/^\/opportunities$/, { opportunities: OPPS }],
+  [/^\/shortlist$/, { shortlist: [
+    { job_post_id: "s1", title: "React Engineer", company_domain: "quillbase.example", score: 86 },
+    { job_post_id: "s2", title: "Node Engineer", company_domain: "orbit.example", score: 71 } ] }],
+  [/^\/setup\/health$/, { steps: [
+    { id: "worker", state: "ok", verified_at: "2026-12-17T01:00:00Z", problems: [] },
+    { id: "pipeline", state: "ok", problems: [] } ] }],
+  [/^\/admin\/sending-config$/, { send_mode: "allowlist", allowlist: ["test@example.com"], mode: "allowlist" }],
+  [/^\/(provider-keys|search-keys|mcp-tokens)$/, { keys: [], tokens: [], providers: [] }],
+  [/^\/booking-webhook$/, { configured: false }],
+  [/^\/profile\/facts$/, { facts: [], items: [] }],
+  [/^\/campaigns\/[^/]+$/, { ...CAMPAIGNS[0], blockers: [], persona: {}, settings: {} }],
   [/^\/review\/drafts$/, { drafts: DRAFTS, total: DRAFTS.length, next_cursor: null }],
   [/^\/campaigns\/[^/]+\/leads$/, { leads: LEADS, total: LEADS.length, next_cursor: null }],
   [/^\/autonomy$/, { campaigns: [], granted: 0, note: "" }],

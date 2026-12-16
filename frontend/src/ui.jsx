@@ -611,6 +611,8 @@ export function usePaletteShortcut() {
  * what went out came back", and two adjacent bars make that a comparison the eye has to do.
  */
 export function ActivityChart({ series, loading }) {
+  // Hooks first: the early returns below must not change how many run.
+  const [hover, setHover] = useState(null);
   if (loading)
     return (
       <div className="skeleton" style={{ height: 150, borderRadius: 10 }} />
@@ -651,18 +653,42 @@ export function ActivityChart({ series, loading }) {
         <span>last {series.length} days</span>
       </div>
 
+      <div className="chart-plot" onPointerLeave={() => setHover(null)}>
+      {hover !== null && series[hover] ? (
+        <div
+          className="chart-tip"
+          style={{ left: `${((hover + 0.5) / series.length) * 100}%` }}
+          data-edge={hover < 3 ? "left" : hover > series.length - 4 ? "right" : undefined}
+        >
+          <strong>{label(series[hover].day)}</strong>
+          <span><i style={{ background: "var(--accent)" }} />{series[hover].sent} sent</span>
+          <span><i style={{ background: "var(--success)" }} />{series[hover].replies} replied</span>
+        </div>
+      ) : null}
       <svg
         viewBox={`0 0 ${width} ${height}`}
         preserveAspectRatio="none"
         role="img"
         aria-label={`${totalSent} sent and ${totalReplies} replies over ${series.length} days`}
       >
+        <defs>
+          <linearGradient id="act-sent" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: "var(--accent-hover)" }} />
+            <stop offset="100%" style={{ stopColor: "var(--accent)", stopOpacity: 0.55 }} />
+          </linearGradient>
+        </defs>
         {series.map((point, index) => {
           const x = index * (barWidth + gap);
           const sentHeight = (point.sent / peak) * height;
           const replyHeight = (point.replies / peak) * height;
           return (
-            <g key={point.day} className="bar">
+            <g
+              key={point.day}
+              className="bar"
+              data-hot={hover === index ? "true" : undefined}
+              style={{ animationDelay: `${index * 18}ms` }}
+              onPointerEnter={() => setHover(index)}
+            >
               <title>
                 {label(point.day)} — {point.sent} sent, {point.replies} replied
               </title>
@@ -680,7 +706,7 @@ export function ActivityChart({ series, loading }) {
                 y={height - sentHeight - replyHeight}
                 width={barWidth}
                 height={Math.max(sentHeight, point.sent ? 0.7 : 0)}
-                fill="var(--accent)"
+                fill="url(#act-sent)"
                 rx="0.4"
               />
               <rect
@@ -695,6 +721,7 @@ export function ActivityChart({ series, loading }) {
           );
         })}
       </svg>
+      </div>
 
       <div className="chart-axis">
         <span>{label(series[0].day)}</span>
