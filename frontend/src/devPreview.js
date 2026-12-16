@@ -2,8 +2,10 @@
 // made-up data and no Supabase or API. It is imported only under `import.meta.env.DEV`, so it is
 // not in the production bundle, and every name and address in it is fictional (@example.com).
 
+const SETTINGS = { send_days: [0, 1, 2, 3, 4], timezone: "Asia/Kolkata", window_start: "10:00", window_end: "17:30", daily_cap: 100, followup_after_days: 3, max_followups: 1 };
+
 const camp = (id, name, status, health, l, s, r, m, b, o) => ({
-  id, name, status, health,
+  id, name, status, health, settings: SETTINGS,
   leads_total: l, emails_sent: s, replied: r, meetings_booked: m, bounced: b, opted_out: o,
 });
 
@@ -59,7 +61,40 @@ const OPPS = [
 const DAYS = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"].map((weekday, i) => ({
   weekday, date: `2026-12-${17 + i}`, sends: !["Sat", "Sun"].includes(weekday), used: 20 + i * 5, cap: 100,
 }));
+
+const NOW = "2026-12-17T01:00:00Z";
+const MORE = [
+  [/^\/suppressions$/, { suppressions: [], items: [], total: 0 }],
+  [/^\/oauth\/clients$/, { clients: [] }],
+  [/^\/profile\/basics$/, { basics: {}, fields: [], note: "" }],
+  [/^\/signals$/, { signals: [
+    { id: "g1", company_domain: "lumenpay.example", kind: "hiring_burst", summary: "3 new engineering roles this week", created_at: NOW, why: "A hiring burst means the roadmap is outrunning the team.", has_lead: true },
+    { id: "g2", company_domain: "cartly.example", kind: "funding", summary: "Raised a seed round", created_at: NOW, why: "Fresh funding usually buys outside help.", has_lead: false } ], without_a_lead: 1 }],
+  [/^\/watchlist$/, { watchlist: [{ id: "w1", domain: "lumenpay.example", note: "" }], source_terms: [], sources: [], note: "", page_note: "" }],
+  [/^\/autopilot\/settings$/, { fit_threshold: 60, auto_score: true, auto_lookup: false, auto_lookups_per_day: 5, auto_campaign_id: null }],
+  [/^\/job-posts$/, { job_posts: [] }],
+  [/^\/watched-boards$/, { watched_boards: [], sources: ["greenhouse", "lever", "ashby"] }],
+  [/^\/profile\/facts$/, { facts: [], kinds: [], note: "" }],
+  [/^\/profile\/answers$/, { answers: [] }],
+  [/^\/resume-versions$/, { versions: [], note: "" }],
+  [/^\/applications$/, { applications: [], statuses: [] }],
+  [/^\/connections$/, { connections: 0 }],
+  [/^\/contact-candidates$/, { contact_candidates: [] }],
+  [/^\/(provider-keys|search-keys|mcp-tokens)$/, { keys: [], tokens: [], providers: [], daily_lookup_budget: 5, used_today: 0 }],
+  [/^\/admin\/worker$/, { running: true, detail: "", seen_seconds_ago: 4, started_at: NOW, worker_id: "worker-1" }],
+  [/^\/admin\/alerts$/, { alerts: [
+    { id: "a1", kind: "bounce_rate", severity: "warning", message: "Bounce rate 4.1% over 48 sends", created_at: NOW, acked_at: null } ] }],
+  [/^\/admin\/dead-jobs$/, { jobs: [] }],
+  [/^\/admin\/lessons$/, { approved: [], proposed: [], note: "" }],
+  [/^\/admin\/usage$/, { today: [{ provider: "groq", model: "llama", calls: 42, tokens: 51000 }], resets_in_hours: 6 }],
+  [/^\/admin\/sending-config$/, { send_mode: "allowlist", source: "org", set_by: "founder@example.com", set_at: NOW, environment_default: "disabled", sending_accounts: ["hello@example.com"], allowlist: [], send_allowlist: [], smtp_host: "smtp.example.com", smtp_port: 587, environment: "production", editable: true }],
+  [/^\/team$/, { members: [{ id: "u1", email: "founder@example.com", role: "owner" }, { id: "u2", email: "ops@example.com", role: "admin" }], invitations: [] }],
+  [/^\/admin\/overview$/, { totals: { members: 2, invited: 0, mailboxes: 1, connected: 1, needs_reconnect: 0 }, workspace: { name: "Arkvane" }, google_test_users: { required_while_unpublished: false, note: "", console_url: "https://console.cloud.google.com" }, usage: { llm_calls_24h: 120, llm_tokens_24h: 51000, llm_failures_24h: 1, search_credits_30d: 14, search_budget: 100 }, mailboxes: [{ id: "m1", from_email: "hello@example.com", status: "ok" }], people: [{ id: "u1", email: "founder@example.com", role: "owner", last_sign_in_at: NOW }], invited: [] }],
+  [/^\/platform\/overview$/, { workspaces: [{ id: "o1", name: "Arkvane", members: 2, mailboxes: 1, created_at: "2026-10-01T00:00:00Z" }], totals: { workspaces: 1, members: 2, mailboxes: 1, mailboxes_connected: 1, emails_sent: 182, leads: 420 }, health: { workspaces_with_no_working_mailbox: [], worker_seen_seconds_ago: 4 }, usage: { llm_calls_24h: 120, llm_tokens_24h: 51000, llm_failures_24h: 1, search_credits_30d: 14, search_budget: 100 }, deployment: { max_orgs: 5 } }],
+];
+
 const ROUTES = [
+  ...MORE,
   [/^\/setup\/send-forecast$/, { days: DAYS, would_send_local: "Mon 10:12", timezone: "Asia/Kolkata", waited_for: [],
     in_window_at: "10:12", window_start: "10:00", window_end: "17:30", cap_today: 100, sent_today: 24, mailbox: { email: "hello@example.com" }, gates: [] }],
   [/^\/campaigns\/[^/]+\/experiment$/, { active: false, arms: [], variants: [], experiment: null }],
@@ -75,11 +110,8 @@ const ROUTES = [
   [/^\/setup\/health$/, { steps: [
     { id: "worker", state: "ok", verified_at: "2026-12-17T01:00:00Z", problems: [] },
     { id: "pipeline", state: "ok", problems: [] } ] }],
-  [/^\/admin\/sending-config$/, { send_mode: "allowlist", allowlist: ["test@example.com"], mode: "allowlist" }],
-  [/^\/(provider-keys|search-keys|mcp-tokens)$/, { keys: [], tokens: [], providers: [] }],
   [/^\/booking-webhook$/, { configured: false }],
-  [/^\/profile\/facts$/, { facts: [], items: [] }],
-  [/^\/campaigns\/[^/]+$/, { ...CAMPAIGNS[0], blockers: [], persona: {}, settings: {} }],
+  [/^\/campaigns\/[^/]+$/, { ...CAMPAIGNS[0], blockers: [], persona: {}, settings: SETTINGS }],
   [/^\/review\/drafts$/, { drafts: DRAFTS, total: DRAFTS.length, next_cursor: null }],
   [/^\/campaigns\/[^/]+\/leads$/, { leads: LEADS, total: LEADS.length, next_cursor: null }],
   [/^\/autonomy$/, { campaigns: [], granted: 0, note: "" }],
@@ -87,7 +119,6 @@ const ROUTES = [
   [/^\/campaigns\/[^/]+\/stats$/, { leads_total: 240, leads_emailed: 118, emails_sent: 118, replied: 19, meetings_booked: 4, bounced: 2, opted_out: 1 }],
   [/^\/campaigns\/[^/]+\/activity$/, { series: SERIES }],
   [/^\/mailboxes$/, { mailboxes: [{ id: "m1", email: "hello@example.com", needs_reconnect: false }] }],
-  [/^\/signals$/, { items: [], total: 0, without_a_lead: 3 }],
   [/^\/me$/, { email: "founder@example.com", role: "owner", org_name: "Arkvane", workspaces: [], platform_operator: false }],
   [/^\/campaigns$/, { campaigns: CAMPAIGNS }],
   [/^\/campaigns\/overview/, { campaigns: CAMPAIGNS }],

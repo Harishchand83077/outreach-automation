@@ -10,8 +10,8 @@
 // All of it writes CSS variables or appends one short-lived span, and all of it is skipped when the
 // person prefers reduced motion. Nothing here reads or changes application state.
 
-const SPOT = ".card, .stat, .list-row, .triage-item, .nba-card, .hero-card, .hero-points li, .table-wrap, .lead-row";
-const TILT = "[data-interactive], .stat, .cp-stat";
+const SPOT = ".card, .stat, .list-row, .triage-item, .nba-card, .hero-card, .hero-points li, .table-wrap, .lead-row, .mode-option, .empty, .chart, .check-row";
+const TILT = "[data-interactive], .stat, .cp-stat, .mode-option";
 const MAGNET = ".btn[data-variant='primary']";
 
 export function installInteractions(reduce) {

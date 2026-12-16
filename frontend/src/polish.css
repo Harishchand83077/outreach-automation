@@ -664,3 +664,98 @@ kbd {
     animation: none;
   }
 }
+
+
+/* ================================================================ the rest of the screens */
+
+/* Screens that draw their own <h1> (Admin, Platform, Team) get the same title as the rest. */
+.content > h1 {
+  margin: 0 0 var(--space-3);
+  font-size: clamp(30px, 2.2vw + 18px, 44px);
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  background: linear-gradient(120deg, var(--text) 30%, var(--accent-text) 75%, #b79bff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.content > h1 + p {
+  max-width: 74ch;
+}
+.content > h2 {
+  position: relative;
+  padding-left: 12px;
+}
+.content > h2::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.18em;
+  bottom: 0.18em;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--accent), #a06bff);
+}
+
+/* option cards (New campaign, Setup): they lean toward the pointer, and the chosen one glows */
+.mode-option {
+  position: relative;
+  background:
+    radial-gradient(240px circle at var(--px) var(--py), color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    color-mix(in srgb, var(--surface) 70%, transparent);
+  backdrop-filter: blur(10px);
+  transform-style: preserve-3d;
+}
+.mode-option:hover {
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-2px);
+}
+.mode-option[data-active] {
+  background:
+    radial-gradient(240px circle at var(--px) var(--py), color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, #a06bff 12%, transparent));
+  box-shadow:
+    var(--ring),
+    0 18px 44px -22px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.mode-option[data-active]::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12l5 5 9-10'/></svg>") center / 12px no-repeat,
+    linear-gradient(135deg, var(--accent), #a06bff);
+  animation: pop 260ms var(--ease-out) both;
+}
+@keyframes pop {
+  from {
+    transform: scale(0);
+  }
+}
+
+/* empty states read as a place where something will appear */
+.empty {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(300px circle at var(--px) var(--py), color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    color-mix(in srgb, var(--surface) 45%, transparent);
+}
+
+/* checks and progress rings in Setup / Shortlist feel alive */
+.progress > span {
+  background: linear-gradient(90deg, var(--accent), #a06bff, #2fd0c4);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.check-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-option[data-active]::after {
+    animation: none;
+  }
+}
