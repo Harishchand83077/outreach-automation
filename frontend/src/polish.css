@@ -204,3 +204,187 @@
     transform: none;
   }
 }
+
+/* ================================================================ every screen
+ * Shared vocabulary only: tables, lists, badges, forms, banners, empty and loading states, so one
+ * rule restyles every screen that uses the class. Nothing here changes a size that affects layout.
+ */
+
+.page-title {
+  font-size: clamp(30px, 2.2vw + 18px, 44px);
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+.page-head .eyebrow,
+.eyebrow {
+  letter-spacing: 0.12em;
+}
+.section-title,
+.section-head h2 {
+  position: relative;
+  padding-left: 12px;
+}
+.section-title::before,
+.section-head h2::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.18em;
+  bottom: 0.18em;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--accent), #a06bff);
+}
+
+/* tables: quiet header, rows that light up */
+table thead tr {
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 14%, transparent) !important;
+}
+table th {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+  font-weight: 600 !important;
+}
+table tbody tr {
+  border-bottom-color: color-mix(in srgb, var(--text) 7%, transparent) !important;
+  transition: background var(--fast) var(--ease);
+}
+table tbody tr:hover {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 85%);
+}
+.num,
+table td {
+  font-variant-numeric: tabular-nums;
+}
+
+/* badges and pills: a ring of their own colour, so they read as lit rather than printed */
+.badge,
+.pill {
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent) inset;
+}
+.badge[data-tone='success'] .pill-dot,
+.pill[data-tone='success'] .pill-dot {
+  box-shadow: 0 0 8px currentColor;
+}
+.pill-dot {
+  box-shadow: 0 0 8px color-mix(in srgb, currentColor 70%, transparent);
+}
+
+/* lists */
+.list {
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+}
+.list-row {
+  transition:
+    background var(--fast) var(--ease),
+    padding-left var(--normal) var(--ease-out);
+}
+.list-row:hover {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 80%);
+}
+
+/* forms */
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
+  transition:
+    border-color var(--fast) var(--ease),
+    box-shadow var(--normal) var(--ease),
+    background var(--fast) var(--ease);
+}
+input:not([type='checkbox']):not([type='radio']):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--accent);
+  box-shadow:
+    var(--ring),
+    0 0 24px -6px color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+}
+.segmented {
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  backdrop-filter: blur(8px);
+}
+.segmented-item[aria-pressed='true'],
+.segmented-item[aria-checked='true'],
+.segmented-item[data-active='true'],
+.segmented-item[aria-selected='true'] {
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #a06bff));
+  color: #fff;
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--accent) 90%, transparent);
+}
+.kbd,
+kbd {
+  border-radius: 6px;
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--text) 25%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent) inset;
+}
+
+/* banners, empty states, loading */
+.banner {
+  position: relative;
+  overflow: hidden;
+  backdrop-filter: blur(10px);
+  border-color: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.empty {
+  border: 1px dashed color-mix(in srgb, var(--text) 20%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  backdrop-filter: blur(8px);
+}
+.skeleton {
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--text) 6%, transparent) 30%,
+    color-mix(in srgb, var(--text) 14%, transparent) 50%,
+    color-mix(in srgb, var(--text) 6%, transparent) 70%
+  );
+  background-size: 220% 100%;
+  animation: skeleton-sweep 1.4s linear infinite;
+}
+@keyframes skeleton-sweep {
+  to {
+    background-position: -220% 0;
+  }
+}
+
+/* big numbers carry the brand gradient */
+.stat dd,
+.cp-stat strong,
+.stat .num {
+  background: linear-gradient(120deg, var(--text) 40%, var(--accent-text));
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.nav-group-label,
+.nav-label {
+  letter-spacing: 0.14em;
+}
+.nav-item {
+  transition:
+    background var(--fast) var(--ease),
+    transform var(--normal) var(--ease-out);
+}
+.nav-item:hover:not([aria-current='page']) {
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  .nav-item:hover:not([aria-current='page']) {
+    transform: none;
+  }
+}
