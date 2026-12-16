@@ -15,6 +15,10 @@ export function useSession() {
   const [session, setSession] = useState(undefined); // undefined = still checking
 
   useEffect(() => {
+    if (import.meta.env.DEV && window.__PREVIEW__) {
+      setSession({ access_token: "preview", user: { email: "founder@example.com" } });
+      return undefined;
+    }
     if (!supabase) {
       setSession(null);
       return undefined;

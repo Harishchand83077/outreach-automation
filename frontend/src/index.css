@@ -60,6 +60,18 @@
   --fast: 110ms;
   --normal: 180ms;
   --slow: 320ms;
+
+  /* Where the cursor light sits; Backdrop.jsx updates these (polish.css reads them). */
+  --mx: 50vw;
+  --my: 30vh;
+
+  /* Pointer interaction (interact.js): spotlight position, tilt and magnetic offset. */
+  --px: 50%;
+  --py: 0%;
+  --rx: 0deg;
+  --ry: 0deg;
+  --tx: 0px;
+  --ty: 0px;
 }
 
 /* -------------------------------------------------------------- dark (default) */
