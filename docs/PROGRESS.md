@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S46 - a room behind the app - 2026-12-17.** ADR-116. Animated aurora/grid/cursor-light backdrop on every screen, glass rail, top bar and tables, gradient primary buttons, a rebuilt front door. Decoration only, reduced-motion safe. No migration. Redeploy the dashboard. In-app screens were checked only by the guards and tests (the signed-in screens need Supabase), so look at them once after deploy.
+
 **S45 - earned autonomy - 2026-12-13. `needs-human` (migration, sending behaviour).** ADR-113, slice 3. A campaign with 30 clean approvals and barely-edited drafts is offered standing approval of its first emails; only the owner can turn it on, anyone with admin can turn it off, and code switches it off when opt-outs, bounces or edits rise. Off for everyone until you do. Needs your review because it amends the locked rule that a person approves every first email. Run the migration (`deploy.sh`); rollback `alembic downgrade e5a7c1d93b24`.
 
 **S44 - warm paths - 2026-12-13.** ADR-114, slice 4. A lead's screen shows who you know at the company or at an investor that lists it, with a message to them and a short note they can forward. Add investor pages as files in `data/investor_portfolios/` (each needs its source page). No migration. Redeploy API and dashboard.

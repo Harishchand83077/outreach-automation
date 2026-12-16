@@ -68,10 +68,21 @@ import Signals from "./Signals";
 import "./app.css";
 import "./chrome.css";
 import "./depth.css";
+import "./polish.css";
+import Backdrop from "./Backdrop";
 
 const NOTHING = () => {};
 
 export default function App() {
+  return (
+    <>
+      <Backdrop />
+      <AppRoutes />
+    </>
+  );
+}
+
+function AppRoutes() {
   const session = useSession();
 
   if (session === undefined) return <Centered>Checking your session…</Centered>;

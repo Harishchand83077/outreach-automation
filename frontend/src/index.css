@@ -60,6 +60,10 @@
   --fast: 110ms;
   --normal: 180ms;
   --slow: 320ms;
+
+  /* Where the cursor light sits; Backdrop.jsx updates these (polish.css reads them). */
+  --mx: 50vw;
+  --my: 30vh;
 }
 
 /* -------------------------------------------------------------- dark (default) */
