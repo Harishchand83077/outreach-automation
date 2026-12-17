@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S49 - add jobs where matches are - 2026-12-17.** ADR-119. Postings and boards moved from Profile to the foot of Matches; Profile is "Your profile"; the Pipeline galaxy is opt-in. UI only, no migration. Redeploy the dashboard.
+
 **S48 - one pipeline, in order - 2026-12-17.** ADR-118. Cockpit, Opportunities and Shortlist were three views of one funnel; now Matches (was Shortlist) feeds Pipeline (Board and List tabs), and both sidebars follow the order the work happens. Opportunities lost its duplicate board. No migration, no API change. Redeploy the dashboard. #259 and #233 merged; #256 (framer-motion 15) and #240 (cryptography 51, mypy error in `research/net.py`) are still open.
 
 **S47 - two worlds and an engine room - 2026-12-17.** ADR-117, plan in `docs/plans/product-restructure.md`. #257 (earned autonomy) and #258 (live UI) merged. Sidebar is now a world switch (Outreach / Job hunt) over five and four hubs plus one System entry; hubs show their screens as a tab strip; page explanations clamp to two lines with More; Home draws the pipeline as a flow river; the top bar shows a live drafts-to-review chip. Every URL, route, API and guard is unchanged. No migration. Redeploy the dashboard. **CI note:** the `image and deploy config` job on `main` fails at `docker/setup-buildx-action` with 'authentication required' (Docker Hub / credentials, not code); look at it before the next deploy.

@@ -1048,3 +1048,7 @@ kbd {
   flex-shrink: 1;
   min-width: 140px;
 }
+
+.add-jobs { margin-top: 18px; }
+.add-jobs > summary { cursor: pointer; padding: 4px 0; }
+.add-jobs[open] > summary { margin-bottom: 12px; }
