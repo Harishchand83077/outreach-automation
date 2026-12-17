@@ -960,6 +960,22 @@ function ConnectCard({ row, onError, onToast, onChanged, mayAdminister }) {
   const [clientId, setClientId] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  // What the provider itself said about the stored key (ADR-125): null until asked.
+  const [check, setCheck] = useState(null);
+
+  const runCheck = () => {
+    setCheck({ state: "checking" });
+    return postJson(`/provider-keys/${row.provider}/verify`)
+      .then((body) => setCheck(body.ok ? { state: "ok" } : { state: "refused", reason: body.reason }))
+      .catch(() => setCheck(null));
+  };
+
+  // A stored key is checked when the card appears. The check is the provider's own free call, so
+  // it costs nothing, and "connected" is only said once the provider has agreed.
+  useEffect(() => {
+    if (row.connected && mayAdminister) void runCheck();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [row.connected, row.provider, mayAdminister]);
 
   const save = (event) => {
     event.preventDefault();
@@ -973,9 +989,7 @@ function ConnectCard({ row, onError, onToast, onChanged, mayAdminister }) {
         setApiKey("");
         setClientId("");
         setOpen(false);
-        onToast(
-          "Saved. It is never shown again — verify it below when you are ready.",
-        );
+        onToast("Checked with the provider and saved. It is never shown again.");
         onChanged();
       })
       .catch(onError)
@@ -991,13 +1005,33 @@ function ConnectCard({ row, onError, onToast, onChanged, mayAdminister }) {
       <div style={{ minWidth: 0 }}>
         <strong>{name}</strong>{" "}
         {row.connected ? (
-          <span className="pill" data-tone={row.usable ? "success" : "danger"}>
+          <span
+            className="pill"
+            data-tone={
+              !row.usable || check?.state === "refused"
+                ? "danger"
+                : check?.state === "ok"
+                  ? "success"
+                  : undefined
+            }
+          >
             <span className="pill-dot" />
-            {row.usable ? "connected" : "not working"}
+            {!row.usable || check?.state === "refused"
+              ? "not working"
+              : check?.state === "ok"
+                ? "connected and verified"
+                : check?.state === "checking"
+                  ? "checking..."
+                  : "saved, not checked"}
           </span>
         ) : (
           <span className="pill">not connected</span>
         )}
+        {check?.state === "refused" ? (
+          <p className="hint" data-tone="danger" style={{ margin: "4px 0 0" }}>
+            {check.reason} Replace the key to fix it.
+          </p>
+        ) : null}
         <p className="hint" style={{ margin: "4px 0 0" }}>
           {row.purpose}
           {row.free_tier ? ` ${row.free_tier}` : ""}
@@ -1042,8 +1076,8 @@ function ConnectCard({ row, onError, onToast, onChanged, mayAdminister }) {
               />
               <p className="hint">
                 Encrypted before it is stored, never shown again, and never
-                returned by any route. Saving does not call {name} —
-                verifying does, and that spends one of your credits.
+                returned by any route. Saving first asks {name} whether it
+                recognises the key, which is free, and refuses a key it does not.
               </p>
             </div>
             <div className="btn-row">
@@ -1096,13 +1130,12 @@ function ConnectCard({ row, onError, onToast, onChanged, mayAdminister }) {
             disabled={busy}
             onClick={() => {
               setBusy(true);
-              postJson(`/provider-keys/${row.provider}/verify`)
-                .then((body) => onToast(body.note || "Checked."))
-                .catch(onError)
+              runCheck()
+                .then(() => onChanged())
                 .finally(() => setBusy(false));
             }}
           >
-            Verify
+            Check again
           </button>
         ) : null}
       </div>

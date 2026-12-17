@@ -81,6 +81,10 @@ class ContactProvider(Protocol):
         self, *, domain: str, role_hint: str | None, client: httpx.AsyncClient
     ) -> list[FoundContact]: ...
 
+    async def check(self, client: httpx.AsyncClient) -> None:
+        """Prove the key is real **without spending a credit**, or raise `ProviderUnauthorised`."""
+        ...
+
 
 def _as_int(value: Any) -> int | None:
     try:
@@ -151,6 +155,18 @@ class HunterProvider:
 
     def __init__(self, api_key: str) -> None:
         self._key = api_key
+
+    async def check(self, client: httpx.AsyncClient) -> None:
+        # `/v2/account` is Hunter's own free call: it answers 401 for a key that belongs to
+        # nobody and costs no search credit.
+        request = client.build_request(
+            "GET",
+            "https://api.hunter.io/v2/account",
+            headers={"X-API-KEY": self._key, "Accept": "application/json"},
+        )
+        payload = await _json(client, self.name, request)
+        if not isinstance(payload.get("data"), dict):
+            raise ProviderUnreadable("hunter answered the account check without `data`.")
 
     async def find(
         self, *, domain: str, role_hint: str | None, client: httpx.AsyncClient
@@ -235,9 +251,26 @@ class ApolloProvider:
 
     name = "apollo"
     ENDPOINT = "https://api.apollo.io/api/v1/mixed_people/api_search"
+    HEALTH = "https://api.apollo.io/api/v1/auth/health"
 
     def __init__(self, api_key: str) -> None:
         self._key = api_key
+
+    async def check(self, client: httpx.AsyncClient) -> None:
+        # **Apollo answers 200 for any key**, real or not (measured 2026-12-17 with a made-up
+        # key), and says whether it recognised the key in `is_logged_in`. Reading only the status
+        # code would call every key valid, which is the defect this method exists to remove.
+        request = client.build_request(
+            "GET",
+            self.HEALTH,
+            headers={"X-Api-Key": self._key, "Accept": "application/json"},
+        )
+        payload = await _json(client, self.name, request)
+        if payload.get("is_logged_in") is not True:
+            raise ProviderUnauthorised(
+                "apollo did not recognise this key. Create one under API Keys in Apollo's "
+                "developer portal and paste it again."
+            )
 
     async def find(
         self, *, domain: str, role_hint: str | None, client: httpx.AsyncClient
@@ -337,6 +370,10 @@ class SnovProvider:
             )
         return token
 
+    async def check(self, client: httpx.AsyncClient) -> None:
+        # The token exchange is the whole proof: it is free and refuses a wrong id or secret.
+        await self._token(client)
+
     async def find(
         self, *, domain: str, role_hint: str | None, client: httpx.AsyncClient
     ) -> list[FoundContact]:
@@ -400,6 +437,9 @@ class MockProvider:
     def __init__(self, api_key: str = "mock") -> None:
         self._key = api_key
 
+    async def check(self, client: httpx.AsyncClient) -> None:
+        del client  # Nothing to prove: it is not a real account.
+
     async def find(
         self, *, domain: str, role_hint: str | None, client: httpx.AsyncClient
     ) -> list[FoundContact]:
@@ -447,3 +487,23 @@ def build(provider: str, secret: str) -> ContactProvider:
                 "the stored snov credential is not a client id and secret. Save it again."
             ) from exc
     raise ProviderError(f"{provider} is not a provider this system can call.")
+
+
+async def check_secret(
+    provider: str, secret: str, *, client: httpx.AsyncClient | None = None
+) -> None:
+    """Check a plaintext credential against its provider, free of charge.
+
+    Raises `ProviderUnauthorised` when the provider does not recognise it, and `ProviderError`
+    when it could not be reached or answered something unreadable: callers treat the first as
+    "this key is wrong" and the second as "could not check", which are different things to tell a
+    person.
+    """
+    adapter = build(provider, secret)
+    owned = client is None
+    http = client or httpx.AsyncClient(timeout=TIMEOUT_SECONDS, follow_redirects=True)
+    try:
+        await adapter.check(http)
+    finally:
+        if owned:
+            await http.aclose()

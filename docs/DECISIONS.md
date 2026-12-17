@@ -5956,3 +5956,21 @@ Limits stay constants: 3 passes, 150 items and 4 minutes a page, 300 a day.
 
 **Rollback.** Revert; reload the extension.
 
+## ADR-125: A provider key is checked before it is called connected (2026-12-17)
+
+**Context.** The owner pasted anything as an Apollo or Hunter key and the screen said "connected".
+Saving never called the provider (ADR-041 avoided spending a credit), and any stored row displayed
+as connected. The verify button then reported "Checked." even when the check failed.
+
+**Decision.** Each provider has a free `check()`: Hunter `GET /v2/account` (401 for a stranger's
+key), Snov's token exchange, and Apollo `GET /api/v1/auth/health`, which answers **200 for any key**
+(measured with a made-up one) and says whether it recognised it in `is_logged_in`, so that flag is
+what counts. `PUT /provider-keys/{p}` checks first and stores only a recognised key: refused is a
+422 "Not saved", unreachable is a 502 "could not check", and nothing is stored in either case.
+`POST /provider-keys/{p}/verify` now runs the same free check (no credit, no daily-budget use) and
+marks a refused key not working. The dashboard checks a stored key when its card appears and shows
+"connected and verified", "saved, not checked" or "not working" with the provider's reason.
+No migration.
+
+**Rollback.** Revert.
+

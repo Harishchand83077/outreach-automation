@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S56 - keys are verified before "connected" - 2026-12-17.** ADR-125. Saving an Apollo, Hunter or Snov key now asks the provider first (free calls) and refuses one it does not recognise; verify uses the same free check; the screen shows verified / not checked / not working. Keys you already saved are checked when the card appears. No migration. Redeploy API and dashboard.
+
 **S55 - hunt mode that works - 2026-12-17.** ADR-124. Found by looking at the live site: the first selectors matched nothing. Reader rewritten for LinkedIn's current feed markup and checked live (6 posts seen, 5 hiring, 2 with an email). The worker now runs the hunt, with a page Stop box, an icon badge, and "My plan" (saved search pages opened in background tabs). **Reload the extension in chrome://extensions, then Run my plan.** Jobs search is not read (no per-job links without clicking).
 
 **S50-S51 - hunt autopilot starts - 2026-12-17. `needs-human` (rule 4 amended, extension behaviour).** ADR-120, plan `docs/plans/hunt-autopilot.md`. Owner instructed Hunt mode: the extension scrolls and refreshes the page you are on and saves hiring posts and job cards (`POST /ext/v1/hunt/ingest`, server-side classifier `domain/hunt.py`). Read-only, capped, started and stopped by a press. LinkedIn selectors are written from knowledge of its markup and **have not been checked against the live site**; do that in Claude in Chrome before trusting the yield. Next: S52 stage triggers (interview booked -> prep pack, offer -> company brief), S53 compensation, S54 daily connectors (need sign-ups). No migration. Reload the unpacked extension and redeploy the API.
