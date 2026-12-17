@@ -27,9 +27,10 @@ export const HUBS = [
   },
   {
     id: "discover", mode: "outreach", label: "Discover", icon: "signal",
-    views: ["signals", "people"],
+    views: ["signals", "market", "people"],
     tabs: [
       { view: "signals", label: "Signals" },
+      { view: "market", label: "Market" },
       { view: "people", label: "People to look up" },
     ],
   },

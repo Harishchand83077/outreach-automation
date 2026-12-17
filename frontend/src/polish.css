@@ -1055,3 +1055,8 @@ kbd {
 
 .paycheck-form { display: grid; gap: 8px; max-width: 520px; }
 .paycheck-result { margin-top: 10px; }
+
+.market-search { margin: 12px 0; width: 100%; max-width: 420px; }
+.market-list { list-style: none; padding: 0; display: grid; gap: 10px; }
+.market-row { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; padding: 14px; }
+.market-actions { display: grid; gap: 6px; min-width: 220px; }

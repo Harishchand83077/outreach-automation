@@ -62,6 +62,7 @@ import ReviewQueue from "./Review";
 import Sending from "./Sending";
 import Settings from "./Settings";
 import Setup from "./Setup";
+import Market from "./Market";
 import People from "./People";
 import Cockpit from "./Cockpit";
 import Shortlist from "./Shortlist";
@@ -189,6 +190,7 @@ const ROUTES = [
   { path: "/campaigns/:campaignId", id: "campaign", scoped: true },
   { path: "/signals", id: "signals" },
   { path: "/people", id: "people" },
+  { path: "/market", id: "market" },
   { path: "/cockpit", id: "cockpit" },
   { path: "/shortlist", id: "shortlist" },
   { path: "/sending", id: "sending", scoped: true },
@@ -436,6 +438,7 @@ function Dashboard({ session }) {
     { id: "cockpit", label: "Pipeline board", icon: Icons.sparkle, to: "/cockpit" },
     { id: "shortlist", label: "Matches", icon: Icons.briefcase, to: "/shortlist" },
     { id: "people", label: "People to look up", icon: Icons.leads, to: "/people" },
+    { id: "market", label: "Market", icon: Icons.signal, to: "/market" },
     { id: "sending", label: "Sending", icon: Icons.send, to: "/sending" },
     // The candidate half of the product (F5, F6, F9, F10, F20). Shown to everybody rather than
     // gated on the campaign's kind: the facts, the connections and the answer bank are the
@@ -893,6 +896,8 @@ function Dashboard({ session }) {
                 <Campaigns onError={handle} onToast={toast} />
               ) : view === "people" ? (
                 <People onError={handle} onToast={toast} />
+              ) : view === "market" ? (
+                <Market onError={handle} onToast={toast} />
               ) : view === "cockpit" ? (
                 <Cockpit campaign={campaign} onError={handle} onToast={toast} />
               ) : view === "shortlist" ? (
