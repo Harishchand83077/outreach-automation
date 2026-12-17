@@ -5866,3 +5866,20 @@ Context: 25 sidebar entries across four groups that did not match the jobs peopl
 
 **Rollback.** Revert the commit.
 
+## ADR-120: Hunt mode, and the workflow from a post to an offer (2026-12-17)
+
+**Context.** The owner wants the extension to behave like Claude in Chrome: open a page such as
+LinkedIn and find hiring posts by scrolling and refreshing on its own, then carry each find through
+scoring, outreach, interview prep, company research and compensation. Hard rule 4 forbade
+automating LinkedIn's pages.
+
+**Decision.** The owner, who holds the account risk, instructed on 2026-12-17 that this is allowed.
+Rule 4 is amended to permit Hunt mode only: in the owner's own browser, started and stopped by a
+press, read-only, human-paced, capped (150 items and 4 minutes a run, 3 passes, a daily budget),
+sending only hiring-looking posts with text capped at 2,000 characters. Everything downstream keeps
+its gates: no automatic send, a person approves every email, paid lookups stay inside the ADR-088
+daily cap. Plan: `docs/plans/hunt-autopilot.md`.
+
+**Consequences.** `PRIVACY.md` must say that other people's public post text is stored (S51).
+The server still never fetches LinkedIn. **Rollback.** Revert the commit and the extension build.
+
