@@ -51,6 +51,7 @@ dependencies = [
     # Main-content extraction: strips nav, footers and boilerplate, so the evidence budget is
     # spent on prose rather than menus.
     "trafilatura==2.3.1",
+    "tld==0.13.2",  # imported directly by research/net.py; was only transitive via trafilatura
     # Resume parsing (S19.1, ADR-068). MIT-licensed, no network required.
     # pypdf reads PDF text layers; python-docx reads .docx paragraph runs.
     # Bytes are stored in Postgres (ADR-016 precedent); these dependencies are only called
