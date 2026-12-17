@@ -3506,4 +3506,5 @@ class MarketEvent(Base):
         CheckConstraint("kind IN ('funding','layoff','hiring')", name="ck_market_events_kind"),
         CheckConstraint("state IN ('new','dismissed','watched')", name="ck_market_events_state"),
         CheckConstraint("url LIKE 'http%'", name="ck_market_events_cited"),
+        Index("ix_market_events_org_created", "org_id", "created_at"),
     )
