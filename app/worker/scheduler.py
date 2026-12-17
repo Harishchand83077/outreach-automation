@@ -36,6 +36,7 @@ from app.services.deliverability.health import run_health_pass
 from app.services.jobposts.polling import enqueue_due_polls
 from app.services.lifecycle import run_lifecycle
 from app.services.mail.expiry import warn_about_expiring_grants
+from app.services.market import poll as market_poll
 from app.services.privacy import run_retention
 from app.services.reply.recovery import recover_stuck_sends
 from app.worker.base import WorkerTask
@@ -192,6 +193,13 @@ class Scheduler(WorkerTask):
             report.feed_polls_queued = polls.enqueued
         except Exception as exc:
             logger.warning("the feed poll pass failed", extra={"error": type(exc).__name__})
+
+        # Daily read of the public funding and hiring feeds (ADR-123). Enqueue only.
+        try:
+            async with self.ctx.session_factory() as session, session.begin():
+                await market_poll.enqueue_due(session, now=now)
+        except Exception as exc:
+            logger.warning("the market poll pass failed", extra={"error": type(exc).__name__})
 
         # Standing approvals the owner granted (ADR-113). Does nothing unless one exists, and a
         # failure here must never stop the rest of housekeeping or approve anything.

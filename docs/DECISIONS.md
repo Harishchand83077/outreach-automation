@@ -5866,6 +5866,7 @@ Context: 25 sidebar entries across four groups that did not match the jobs peopl
 
 **Rollback.** Revert the commit.
 
+<<<<<<< HEAD
 ## ADR-120: Hunt mode, and the workflow from a post to an offer (2026-12-17)
 
 **Context.** The owner wants the extension to behave like Claude in Chrome: open a page such as
@@ -5882,4 +5883,54 @@ daily cap. Plan: `docs/plans/hunt-autopilot.md`.
 
 **Consequences.** `PRIVACY.md` must say that other people's public post text is stored (S51).
 The server still never fetches LinkedIn. **Rollback.** Revert the commit and the extension build.
+=======
+## ADR-121: A stage change prepares the next stage (2026-12-17)
+
+**Context.** Plan `docs/plans/hunt-autopilot.md`: a reply or interview should open interview prep
+by itself, and an offer should lead to a company and pay check, without the owner remembering to.
+
+**Decision.** `services/hunt_flow.on_stage_change` runs in the one status route, in its transaction.
+Reaching `in_conversation` or `interviewing` creates one proposed interview for the opportunity
+(reused by later stages), moves it to preparing, queues the existing free `build_prep_pack` job and
+adds a task. Reaching `offer` adds a task to check the brief and pay range. It sends nothing, spends
+no credit and approves nothing. No migration: it uses existing tables and job kinds.
+
+**Rollback.** Revert; existing interviews and tasks stay and are harmless.
+
+## ADR-122: Pay ranges from evidence, never estimated (2026-12-17)
+
+**Context.** The owner wants to know what to ask for, and said pay depends on role, the current
+market and other factors. A model asked "what does this pay" returns a confident number nobody
+checked.
+
+**Decision.** `domain/compensation` builds a band (floor = median of lows, middle = median of
+midpoints, stretch = 75th percentile of highs) only from ranges somebody wrote down: stated pay in
+saved job postings for the same role family and level (Hunt mode fills these), benchmarks the owner
+pastes with a source, and the owner's offer for comparison. Fewer than 3 matching ranges gives no
+number and says what to paste. No currency is converted. Company stage, funding, city and level
+are returned as notes, not multiplied in, because by how much they matter is a judgement.
+`POST /compensation/estimate` is stateless and free; the Opportunity screen shows it from the
+in-conversation stage. Glassdoor-style sites forbid scraping, so their figures arrive only by paste.
+No migration.
+
+**Rollback.** Revert.
+
+## ADR-123: Daily market feeds: funding, layoffs, hiring (2026-12-17)
+
+**Context.** The owner wants daily data on which startups raised money and who is hiring, with a
+workflow behind it, and said any connector needing a sign-up is set up together in the browser.
+
+**Decision.** A new table `market_events` (migration `a7c3e9d15b48`, additive) holds items read once
+a day by a new `poll_market` job from a constant list of public no-key sources: Inc42, YourStory,
+Economic Times startups and TechCrunch RSS, and the monthly Hacker News "Who is hiring" thread.
+Parsing is pure (`domain/market`): a funding headline needs a raise verb plus an amount or named
+round, so a price hike is not funding. The list is source code, not a setting, so the worker cannot
+be pointed at an arbitrary address. India-relevant hiring comments also become job postings, which
+the existing scorer ranks onto Matches. The owner can dismiss an item or watch the company (typing
+its domain); watching feeds the existing signals and board polling. Nothing sends, and a headline
+never creates a lead. Keyed providers (Tracxn, Apollo, Crunchbase) are not built here: they need
+the owner's sign-up and key, done together in the browser.
+
+**Rollback.** `alembic downgrade f6b8d2e04c35`; revert the code.
+>>>>>>> origin/main
 

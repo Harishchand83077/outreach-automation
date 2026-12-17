@@ -3470,3 +3470,41 @@ class KnowledgePassage(Base):
             postgresql_using="gin",
         ),
     )
+
+
+class MarketEvent(Base):
+    """Something that happened in the market that the owner may want to act on (ADR-123).
+
+    A startup raised money, laid people off, or is hiring, read from a public feed. It is a
+    proposal and nothing more: it never creates a lead and never sends anything. The owner can
+    dismiss it or watch the company, which feeds the existing signals and job flow.
+    """
+
+    __tablename__ = "market_events"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(f"{SCHEMA}.orgs.id", ondelete="CASCADE"), nullable=False
+    )
+    #: funding | layoff | hiring
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    source: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    company_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    company_domain: Mapped[str | None] = mapped_column(String(253))
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    url: Mapped[str] = mapped_column(String(2000), nullable=False)
+    amount_text: Mapped[str | None] = mapped_column(String(60))
+    summary: Mapped[str | None] = mapped_column(Text)
+    #: new | dismissed | watched
+    state: Mapped[str] = mapped_column(String(10), nullable=False, default="new")
+    observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now_col(nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("org_id", "source", "external_id", name="uq_market_events_source"),
+        CheckConstraint("kind IN ('funding','layoff','hiring')", name="ck_market_events_kind"),
+        CheckConstraint("state IN ('new','dismissed','watched')", name="ck_market_events_state"),
+        CheckConstraint("url LIKE 'http%'", name="ck_market_events_cited"),
+        Index("ix_market_events_org_created", "org_id", "created_at"),
+    )
