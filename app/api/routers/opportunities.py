@@ -24,6 +24,7 @@ from app.domain.opportunity import (
     IllegalTransition,
     OpportunityStatus,
 )
+from app.services import hunt_flow
 
 router = APIRouter(tags=["opportunities"])
 
@@ -263,9 +264,13 @@ async def change_status(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from exc
 
+    interview_id = await hunt_flow.on_stage_change(session, opp, to)
     await session.commit()
     await session.refresh(opp)
-    return {"opportunity": _opp(opp)}
+    return {
+        "opportunity": _opp(opp),
+        "interview_id": str(interview_id) if interview_id else None,
+    }
 
 
 # ---------------------------------------------------------------------------
