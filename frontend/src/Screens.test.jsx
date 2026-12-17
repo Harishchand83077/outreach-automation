@@ -36,7 +36,7 @@ describe("screens render", () => {
   });
   it("Shortlist", () => {
     expect(renderToString(<Shortlist campaign={null} onError={noop} onToast={noop} />)).toContain(
-      "Shortlist",
+      "Matches",
     );
   });
   it("JobHunt", () => {
