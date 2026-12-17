@@ -54,6 +54,7 @@ CONCURRENCY: dict[str, int] = {
     JobKind.BUILD_PREP_PACK: 1,
     JobKind.SCORE_SESSION: 1,
     JobKind.POLL_MARKET: 1,
+    JobKind.RESEARCH_MARKET_COMPANY: 2,
 }
 
 IDLE_WAIT = timedelta(seconds=10)

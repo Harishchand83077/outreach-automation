@@ -14,8 +14,11 @@ from fastapi import APIRouter, Body, HTTPException, status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUserDep, SessionDep
+from app.db import queue
 from app.db.models import MarketEvent
+from app.db.queue import JobKind
 from app.db.repo import OrgContext
+from app.services.market import research
 from app.services.signals import watchlist
 from app.services.signals.watchlist import WatchRefused
 
@@ -56,7 +59,23 @@ async def list_events(
             ).limit(min(max(limit, 1), 200))
         )
     ).all()
-    return {"events": [_row(r) for r in rows]}
+    ctx = OrgContext(org_id=user.org_id)
+    words = await research.profile_words(session, ctx)
+    done = await research.outcomes(session, user.org_id)
+    events = []
+    for r in rows:
+        rel = research.relevance_of(r, words)
+        events.append(
+            {
+                **_row(r),
+                "relevance": rel.score,
+                "matched": list(rel.matched),
+                "research": done.get(str(r.id)),
+            }
+        )
+    # Best fit for the profile first, then newest: the order of rows is already newest first.
+    events.sort(key=lambda e: -e["relevance"])
+    return {"events": events, "has_profile": bool(words)}
 
 
 async def _mine(session: Any, user: Any, event_id: uuid.UUID) -> MarketEvent:
@@ -99,3 +118,21 @@ async def watch(
     row.state = "watched"
     await session.commit()
     return _row(row)
+
+
+@router.post("/market/events/{event_id}/research")
+async def research_now(
+    event_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> dict[str, Any]:
+    """Find this company's own site and job board and watch the board (ADR-126)."""
+    row = await _mine(session, user, event_id)
+    job = await queue.enqueue(
+        session,
+        org_id=user.org_id,
+        kind=JobKind.RESEARCH_MARKET_COMPANY,
+        payload={"event_id": str(row.id)},
+        dedupe_key=f"market-research:{row.id}",
+        priority=160,
+    )
+    await session.commit()
+    return {"queued": job is not None}

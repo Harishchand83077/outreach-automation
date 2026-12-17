@@ -73,6 +73,8 @@ class JobKind:
     SCORE_SESSION = "score_session"
     #: Read the public funding and hiring feeds once a day for one workspace (ADR-123).
     POLL_MARKET = "poll_market"
+    #: Find a shortlisted market item's own site and job board, and watch the board (ADR-126).
+    RESEARCH_MARKET_COMPANY = "research_market_company"
 
 
 class QueueFull(Exception):

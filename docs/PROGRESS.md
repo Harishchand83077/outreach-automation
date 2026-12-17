@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S57 - market to matches - 2026-12-18.** ADR-126. Market items are ranked by your profile facts and the best are researched by the worker: it finds the company site, its careers page and any Greenhouse/Lever/Ashby board, and watches the board, so postings are scored on Matches like any other. A Research button does one by hand; saved people are ranked the same way. Needs confirmed facts under Your profile. LinkedIn is not fetched by the server. No migration. Redeploy API and dashboard.
+
 **S56 - keys are verified before "connected" - 2026-12-17.** ADR-125. Saving an Apollo, Hunter or Snov key now asks the provider first (free calls) and refuses one it does not recognise; verify uses the same free check; the screen shows verified / not checked / not working. Keys you already saved are checked when the card appears. No migration. Redeploy API and dashboard.
 
 **S55 - hunt mode that works - 2026-12-17.** ADR-124. Found by looking at the live site: the first selectors matched nothing. Reader rewritten for LinkedIn's current feed markup and checked live (6 posts seen, 5 hiring, 2 with an email). The worker now runs the hunt, with a page Stop box, an icon badge, and "My plan" (saved search pages opened in background tabs). **Reload the extension in chrome://extensions, then Run my plan.** Jobs search is not read (no per-job links without clicking).

@@ -26,8 +26,9 @@ from app.db.models import (
     SavedPerson,
 )
 from app.db.queue import QueueFull
-from app.domain import connections
+from app.domain import connections, profile_match
 from app.services import credentials
+from app.services.candidate import profile as candidate_profile
 from app.services.contacts import importing, keys, lookup, providers
 from app.services.contacts.waterfall import ordered_providers
 from app.services.credentials import CredentialError
@@ -418,7 +419,17 @@ async def list_saved_people(
     if state:
         query = query.where(SavedPerson.state == state)
     rows = (await session.scalars(query.order_by(SavedPerson.created_at.desc()).limit(200))).all()
-    return {"people": [_person(row) for row in rows]}
+    # Ranked by the owner's confirmed facts (ADR-126): who is worth a look first. Their headline
+    # and company are text the owner saved; nothing is fetched and no credit is spent.
+    words = profile_match.keywords(
+        [f.text for f in await candidate_profile.confirmed_facts(session, user.ctx)]
+    )
+    people = []
+    for row in rows:
+        rel = profile_match.relevance(f"{row.headline or ''} {row.company_name or ''}", words)
+        people.append({**_person(row), "relevance": rel.score, "matched": list(rel.matched)})
+    people.sort(key=lambda p: -p["relevance"])
+    return {"people": people, "has_profile": bool(words)}
 
 
 async def _own_person(session: SessionDep, user: CurrentUser, person_id: uuid.UUID) -> SavedPerson:
