@@ -5866,3 +5866,16 @@ Context: 25 sidebar entries across four groups that did not match the jobs peopl
 
 **Rollback.** Revert the commit.
 
+## ADR-121: A stage change prepares the next stage (2026-12-17)
+
+**Context.** Plan `docs/plans/hunt-autopilot.md`: a reply or interview should open interview prep
+by itself, and an offer should lead to a company and pay check, without the owner remembering to.
+
+**Decision.** `services/hunt_flow.on_stage_change` runs in the one status route, in its transaction.
+Reaching `in_conversation` or `interviewing` creates one proposed interview for the opportunity
+(reused by later stages), moves it to preparing, queues the existing free `build_prep_pack` job and
+adds a task. Reaching `offer` adds a task to check the brief and pay range. It sends nothing, spends
+no credit and approves nothing. No migration: it uses existing tables and job kinds.
+
+**Rollback.** Revert; existing interviews and tasks stay and are harmless.
+

@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S52 - stage triggers - 2026-12-17.** ADR-121. Moving an opportunity to in conversation or interviewing creates the interview, queues the prep pack and adds a task; offer adds a "check the brief and pay range" task. The status route now also returns `interview_id`. No migration. Redeploy the API.
+
 **S49 - add jobs where matches are - 2026-12-17.** ADR-119. Postings and boards moved from Profile to the foot of Matches; Profile is "Your profile"; the Pipeline galaxy is opt-in. UI only, no migration. Redeploy the dashboard.
 
 **S48 - one pipeline, in order - 2026-12-17.** ADR-118. Cockpit, Opportunities and Shortlist were three views of one funnel; now Matches (was Shortlist) feeds Pipeline (Board and List tabs), and both sidebars follow the order the work happens. Opportunities lost its duplicate board. No migration, no API change. Redeploy the dashboard. #259 and #233 merged; #256 (framer-motion 15) and #240 (cryptography 51, mypy error in `research/net.py`) are still open.
