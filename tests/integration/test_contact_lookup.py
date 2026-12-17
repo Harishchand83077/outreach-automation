@@ -35,6 +35,18 @@ from .test_api_settings import ISSUER, FakeJwks, keypair, member, owner, token_f
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
+
+@pytest.fixture(autouse=True)
+def _providers_accept_any_key(monkeypatch):
+    """Saving a key now asks its provider first (ADR-125). These tests are about lookups, so the
+    provider says yes; the tests that care about the check replace this with their own answer."""
+
+    async def accept(provider, secret, *, client=None):
+        return None
+
+    monkeypatch.setattr(providers, "check_secret", accept)
+
+
 TEST_KEY = Fernet.generate_key().decode("ascii")
 
 
@@ -594,3 +606,58 @@ class TestNothingHereEverReturnsAFiveHundred:
         # One person, proposed once. The second is the same address and is counted, not stored.
         assert len(body["proposed"]) == 1
         assert body["already_known"] == 1
+
+
+class TestAKeyIsCheckedBeforeItIsCalledConnected:
+    """ADR-125: nothing says "connected" until the provider has recognised the key."""
+
+    async def test_a_key_the_provider_refuses_is_not_stored(self, api, owner, monkeypatch) -> None:
+        async def refuse(provider, secret, *, client=None):
+            raise providers.ProviderUnauthorised("apollo did not recognise this key.")
+
+        monkeypatch.setattr(providers, "check_secret", refuse)
+
+        response = api.put(
+            "/api/v1/provider-keys/apollo", json={"api_key": "made-up"}, headers=owner
+        )
+
+        assert response.status_code == 422
+        assert "Not saved" in response.json()["detail"]
+        listed = api.get("/api/v1/provider-keys", headers=owner).json()
+        apollo = next(row for row in listed["providers"] if row["provider"] == "apollo")
+        assert apollo["connected"] is False
+
+    async def test_a_provider_that_cannot_be_reached_is_not_called_connected(
+        self, api, owner, monkeypatch
+    ) -> None:
+        async def down(provider, secret, *, client=None):
+            raise providers.ProviderError("could not reach hunter: ConnectError")
+
+        monkeypatch.setattr(providers, "check_secret", down)
+
+        response = api.put("/api/v1/provider-keys/hunter", json={"api_key": "x"}, headers=owner)
+
+        assert response.status_code == 502
+        assert "could not check" in response.json()["detail"].lower()
+
+    async def test_a_recognised_key_is_stored_and_reported_verified(self, api, owner) -> None:
+        response = api.put("/api/v1/provider-keys/hunter", json={"api_key": "real"}, headers=owner)
+
+        assert response.status_code == 200
+        assert response.json()["verified"] is True
+
+    async def test_verify_marks_a_stored_key_the_provider_now_refuses(
+        self, api, owner, monkeypatch
+    ) -> None:
+        api.put("/api/v1/provider-keys/hunter", json={"api_key": "was-real"}, headers=owner)
+
+        async def refuse(provider, secret, *, client=None):
+            raise providers.ProviderUnauthorised("hunter refused the key.")
+
+        monkeypatch.setattr(providers, "check_secret", refuse)
+        body = api.post("/api/v1/provider-keys/hunter/verify", headers=owner).json()
+
+        assert body["ok"] is False and "refused" in body["reason"]
+        listed = api.get("/api/v1/provider-keys", headers=owner).json()
+        rows = listed["providers"]
+        assert next(r for r in rows if r["provider"] == "hunter")["usable"] is False

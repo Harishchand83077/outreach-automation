@@ -11,6 +11,7 @@ user's own credits every time somebody pressed F5.
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Annotated, Any
 
@@ -26,8 +27,10 @@ from app.db.models import (
 )
 from app.db.queue import QueueFull
 from app.domain import connections
-from app.services.contacts import importing, keys, lookup
+from app.services import credentials
+from app.services.contacts import importing, keys, lookup, providers
 from app.services.contacts.waterfall import ordered_providers
+from app.services.credentials import CredentialError
 from app.services.importer.sheet import SheetError
 
 router = APIRouter(tags=["contacts"])
@@ -141,22 +144,48 @@ async def save_a_provider_key(
     client_id: Annotated[str | None, Body(embed=True)] = None,
     label: Annotated[str | None, Body(embed=True)] = None,
 ) -> dict[str, Any]:
-    """Store this workspace's own key for one provider, replacing any previous one.
+    """Check this workspace's own key with its provider, and store it only if it is real.
 
     **`admin`, like the send allowlist**, because a key spends the workspace's money and a
     member reviews drafts rather than deciding what the workspace pays for.
 
-    **Saving does not call the provider.** `POST /provider-keys/{provider}/verify` does, which is
-    the same split as `POST /connect/google/verify`: a save that silently spent a credit to check
-    itself would be a write with a cost nobody asked for, and a key pasted with a trailing space
-    deserves a verify button rather than a surprise.
+    **A key is checked before it is called connected** (ADR-125). The check is each provider's
+    own free call, so it spends no credit. A key the provider does not recognise is refused
+    with a sentence and nothing is stored; a provider that cannot be reached right now is also
+    refused ("could not check"), because "connected" must mean the provider said so.
     """
+    secret = api_key.strip()
+    try:
+        name = keys.check_provider(provider, allowed=CONTACT_PROVIDERS)
+        payload = secret
+        if name == "snov":
+            if not (client_id or "").strip():
+                raise keys.ProviderKeyError("snov needs a client id as well as a client secret")
+            payload = json.dumps({"client_id": (client_id or "").strip(), "client_secret": secret})
+        if not secret:
+            raise keys.ProviderKeyError("the key is empty")
+    except keys.ProviderKeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    try:
+        await providers.check_secret(name, payload)
+    except providers.ProviderUnauthorised as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Not saved. {exc}",
+        ) from exc
+    except providers.ProviderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Not saved: could not check this key right now. {exc}",
+        ) from exc
     try:
         row = await keys.store(
             session,
             user.ctx,
-            provider=provider,
-            secret=api_key,
+            provider=name,
+            secret=secret,
             label=label,
             client_id=client_id,
             settings=settings,
@@ -173,7 +202,7 @@ async def save_a_provider_key(
         ) from exc
     await session.commit()
     # The response says what was stored and never any part of it.
-    return {"provider": row.provider, "kind": row.kind, "connected": True, "verified": False}
+    return {"provider": row.provider, "kind": row.kind, "connected": True, "verified": True}
 
 
 @router.delete("/provider-keys/{provider}")
@@ -199,32 +228,50 @@ async def verify_a_provider_key(
     session: SessionDep,
     settings: SettingsDep,
     user: Annotated[CurrentUser, Depends(require_role("admin"))],
-    domain: Annotated[str, Body(embed=True)] = "example.com",
 ) -> dict[str, Any]:
-    """Prove the key works, by doing the smallest real thing it can do.
+    """Check the stored key with its provider, free of charge, and record the verdict.
 
-    There is no cheaper check: none of these providers offers a "is this key valid?" endpoint, so
-    verification is a lookup. It therefore **counts against the daily budget and may spend one of
-    the user's credits**, and the response says so rather than presenting it as free.
-
-    The default domain is `example.com`, which is reserved by RFC 2606 and belongs to nobody -- a
-    real company's domain would spend a credit on a lookup the person did not ask for.
+    This is the provider's own account call, not a lookup: it spends no credit and no part of
+    the daily budget. A key the provider refuses is marked not working, so the screen stops
+    calling it connected; a key it accepts clears an earlier refusal.
     """
     try:
-        result = await lookup.run(
-            session, user.ctx, provider=provider, domain=domain, settings=settings
+        credential = await keys.live(
+            session, user.ctx, provider=provider, allowed=CONTACT_PROVIDERS
         )
-    except lookup.LookupRefused as exc:
-        await session.rollback()
-        return {"provider": provider.lower(), "ok": False, "reason": str(exc)}
+    except keys.ProviderKeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    name = provider.strip().lower()
+    if credential is None:
+        return {
+            "provider": name,
+            "ok": False,
+            "reason": "There is no key stored for this provider.",
+        }
+    try:
+        secret = credentials.unseal(credential.secret, settings)
+    except CredentialError:
+        return {
+            "provider": name,
+            "ok": False,
+            "reason": "The stored key cannot be decrypted. Save it again.",
+        }
+    try:
+        await providers.check_secret(name, secret)
+    except providers.ProviderUnauthorised as exc:
+        await keys.mark_invalid(session, credential_id=credential.id, reason=str(exc))
+        await session.commit()
+        return {"provider": name, "ok": False, "reason": str(exc)}
+    except providers.ProviderError as exc:
+        return {"provider": name, "ok": False, "reason": f"Could not check right now. {exc}"}
+    await keys.clear_invalid(session, credential_id=credential.id)
     await session.commit()
     return {
-        "provider": result.provider,
+        "provider": name,
         "ok": True,
-        "note": (
-            "The key works. This check is a real lookup, so it used one of today's lookups and "
-            "may have spent a provider credit."
-        ),
+        "note": "The provider recognised this key. Checking is free.",
     }
 
 

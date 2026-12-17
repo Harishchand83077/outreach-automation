@@ -303,3 +303,51 @@ class TestTheMockProvider:
         )
 
         assert len(found) == 2
+
+
+class TestCheckingAKeyCostsNothing:
+    """`check()` is each provider's own free call, so a key can be proved before it is trusted."""
+
+    @respx.mock
+    async def test_apollo_answers_200_for_any_key_and_the_flag_is_what_counts(self) -> None:
+        route = respx.get("https://api.apollo.io/api/v1/auth/health").mock(
+            return_value=httpx.Response(200, json={"healthy": True, "is_logged_in": False})
+        )
+
+        with pytest.raises(providers.ProviderUnauthorised):
+            await providers.check_secret("apollo", "made-up")
+
+        route.mock(return_value=httpx.Response(200, json={"healthy": True, "is_logged_in": True}))
+        await providers.check_secret("apollo", "real")
+
+    @respx.mock
+    async def test_hunter_refuses_a_key_that_belongs_to_nobody(self) -> None:
+        respx.get("https://api.hunter.io/v2/account").mock(
+            return_value=httpx.Response(401, json={"errors": [{"code": 401}]})
+        )
+
+        with pytest.raises(providers.ProviderUnauthorised):
+            await providers.check_secret("hunter", "made-up")
+
+    @respx.mock
+    async def test_snov_proves_its_credentials_by_the_token_exchange(self) -> None:
+        respx.post("https://api.snov.io/v1/oauth/access_token").mock(
+            return_value=httpx.Response(401, json={"error": "Unauthorized"})
+        )
+
+        with pytest.raises(providers.ProviderUnauthorised):
+            await providers.check_secret(
+                "snov", json.dumps({"client_id": "a", "client_secret": "b"})
+            )
+
+    @respx.mock
+    async def test_the_key_travels_in_a_header_and_never_in_the_address(self) -> None:
+        route = respx.get("https://api.hunter.io/v2/account").mock(
+            return_value=httpx.Response(200, json={"data": {"plan_name": "Free"}})
+        )
+
+        await providers.check_secret("hunter", "s3cret-value")
+
+        request = route.calls.last.request
+        assert "s3cret-value" not in str(request.url)
+        assert request.headers["X-API-KEY"] == "s3cret-value"
