@@ -26,19 +26,11 @@ export const HUBS = [
     views: ["overview"], tabs: [],
   },
   {
-    id: "conversations", mode: "outreach", label: "Conversations", icon: "review",
-    views: ["inbox", "review"],
+    id: "discover", mode: "outreach", label: "Discover", icon: "signal",
+    views: ["signals", "people"],
     tabs: [
-      { view: "inbox", label: "Inbox" },
-      { view: "review", label: "Review queue", count: "review" },
-    ],
-  },
-  {
-    id: "pipeline", mode: "outreach", label: "Pipeline", icon: "leads",
-    views: ["leads", "import"],
-    tabs: [
-      { view: "leads", label: "Leads" },
-      { view: "import", label: "Import" },
+      { view: "signals", label: "Signals" },
+      { view: "people", label: "People to look up" },
     ],
   },
   {
@@ -51,11 +43,19 @@ export const HUBS = [
     ],
   },
   {
-    id: "discover", mode: "outreach", label: "Discover", icon: "signal",
-    views: ["signals", "people"],
+    id: "pipeline", mode: "outreach", label: "Leads", icon: "leads",
+    views: ["leads", "import"],
     tabs: [
-      { view: "signals", label: "Signals" },
-      { view: "people", label: "People to look up" },
+      { view: "leads", label: "Leads" },
+      { view: "import", label: "Import" },
+    ],
+  },
+  {
+    id: "conversations", mode: "outreach", label: "Conversations", icon: "review",
+    views: ["inbox", "review"],
+    tabs: [
+      { view: "inbox", label: "Inbox" },
+      { view: "review", label: "Review queue", count: "review" },
     ],
   },
   {
@@ -63,21 +63,24 @@ export const HUBS = [
     views: ["today"], tabs: [],
   },
   {
-    id: "hunt", mode: "jobhunt", label: "The hunt", icon: "sparkle",
-    views: ["cockpit", "opportunities", "shortlist", "resume-workspace"],
-    tabs: [
-      { view: "cockpit", label: "Cockpit" },
-      { view: "opportunities", label: "Opportunities" },
-      { view: "shortlist", label: "Shortlist" },
-    ],
+    id: "matches", mode: "jobhunt", label: "Matches", icon: "sparkle",
+    views: ["shortlist"], tabs: [],
   },
   {
-    id: "profile", mode: "jobhunt", label: "Profile", icon: "briefcase",
-    views: ["jobhunt"], tabs: [],
+    id: "pipeline-jobs", mode: "jobhunt", label: "Pipeline", icon: "leads",
+    views: ["cockpit", "opportunities", "resume-workspace"],
+    tabs: [
+      { view: "cockpit", label: "Board" },
+      { view: "opportunities", label: "List" },
+    ],
   },
   {
     id: "interviews", mode: "jobhunt", label: "Interviews", icon: "briefcase",
     views: ["interviews"], tabs: [],
+  },
+  {
+    id: "profile", mode: "jobhunt", label: "Profile", icon: "briefcase",
+    views: ["jobhunt"], tabs: [],
   },
   {
     id: "system", mode: "system", label: "System", icon: "settings",

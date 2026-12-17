@@ -433,8 +433,8 @@ function Dashboard({ session }) {
       to: campaignId ? `/campaigns/${campaignId}` : "/campaigns/new",
     },
     { id: "signals", label: "Signals", icon: Icons.signal, to: "/signals" },
-    { id: "cockpit", label: "Cockpit", icon: Icons.sparkle, to: "/cockpit" },
-    { id: "shortlist", label: "Shortlist", icon: Icons.briefcase, to: "/shortlist" },
+    { id: "cockpit", label: "Pipeline board", icon: Icons.sparkle, to: "/cockpit" },
+    { id: "shortlist", label: "Matches", icon: Icons.briefcase, to: "/shortlist" },
     { id: "people", label: "People to look up", icon: Icons.leads, to: "/people" },
     { id: "sending", label: "Sending", icon: Icons.send, to: "/sending" },
     // The candidate half of the product (F5, F6, F9, F10, F20). Shown to everybody rather than
@@ -447,7 +447,7 @@ function Dashboard({ session }) {
       icon: Icons.briefcase,
       to: "/job-hunt",
     },
-    { id: "opportunities", label: "Opportunities", icon: Icons.leads, to: "/opportunities" },
+    { id: "opportunities", label: "Pipeline list", icon: Icons.leads, to: "/opportunities" },
     { id: "interviews", label: "Interviews", icon: Icons.briefcase, to: "/interviews" },
     { id: "today", label: "Today", icon: Icons.review, to: "/today" },
     ...(mayAdminister

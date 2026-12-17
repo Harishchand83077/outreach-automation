@@ -231,7 +231,7 @@ export default function Shortlist({ campaign, onError, onToast }) {
 
   return (
     <>
-      <PageHeader icon={Icons.briefcase} eyebrow="Job hunt" title={<>Shortlist</>}>
+      <PageHeader icon={Icons.briefcase} eyebrow="Job hunt" title={<>Matches</>}>
         Postings that scored at or above your threshold, best first. Scoring is by rules over facts
         you confirmed. <strong>Nothing here contacts anybody</strong>: notes are text you paste.
       </PageHeader>

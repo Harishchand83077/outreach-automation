@@ -82,32 +82,6 @@ function OpportunityCard({ opp, onClick, index = 0 }) {
   );
 }
 
-function PipelineBoard({ opps, onSelect }) {
-  const cols = STATUSES.filter((s) => s !== "closed");
-  return (
-    <div className="opp-board">
-      {cols.map((s) => {
-        const items = opps.filter((o) => o.status === s);
-        return (
-          <div key={s} className="lane" style={{ "--stage": STAGE_COLOR[s] }}>
-            <header className="lane-head">
-              <span className="lane-dot" />
-              <strong>{STATUS_LABEL[s]}</strong>
-              <span className="lane-count">{items.length}</span>
-            </header>
-            <ul className="lane-list">
-              {items.map((o, i) => (
-                <OpportunityCard key={o.id} opp={o} index={i} onClick={onSelect} />
-              ))}
-              {items.length === 0 ? <li className="lane-empty">Nothing here</li> : null}
-            </ul>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 function OppDetail({ opp, onClose, onRefresh }) {
   const [events, evtLoad] = useLoad(() => getJson(`/opportunities/${opp.id}/events`), [opp.id]);
   const [tasks, taskLoad] = useLoad(() => getJson(`/opportunities/${opp.id}/tasks`), [opp.id]);
@@ -249,7 +223,6 @@ function OppDetail({ opp, onClose, onRefresh }) {
 
 export default function Opportunities() {
   const [opps, load] = useLoad(() => getJson("/opportunities"));
-  const [view, setView] = useState("board"); // board | list
   const [selected, setSelected] = useState(null);
 
   function refresh() {
@@ -263,32 +236,9 @@ export default function Opportunities() {
     <div style={{ padding: "0 16px" }}>
       <PageHeader
         eyebrow="Job hunt"
-        title="Opportunities"
-        actions={
-          <div className="segmented" role="tablist">
-            {["board", "list"].map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={view === id}
-                className="segmented-item"
-                onClick={() => setView(id)}
-              >
-                {view === id ? (
-                  <motion.span
-                    layoutId="opp-view"
-                    className="segmented-pill"
-                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                  />
-                ) : null}
-                <span className="segmented-label">{id === "board" ? "Board" : "List"}</span>
-              </button>
-            ))}
-          </div>
-        }
+        title="Pipeline, as a list"
       >
-        Every job you are pursuing, by stage. Open one to see its timeline, tasks and notes.
+        Every job you are pursuing, newest first. The Board tab shows the same jobs by stage. Open one to see its timeline, tasks and notes.
       </PageHeader>
 
       {load.loading ? (
@@ -301,8 +251,6 @@ export default function Opportunities() {
         />
       ) : list.length === 0 ? (
         <Empty title="No opportunities yet">Save a job post from Job hunt or the extension to start tracking it.</Empty>
-      ) : view === "board" ? (
-        <PipelineBoard opps={list} onSelect={setSelected} />
       ) : (
         <ul className="opp-list">
           {list.map((o, i) => (
