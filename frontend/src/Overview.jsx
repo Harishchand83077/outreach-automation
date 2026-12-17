@@ -26,6 +26,7 @@ import { getJson } from "./api";
 import { Link } from "./router";
 import { motion } from "framer-motion";
 
+import FlowRiver from "./FlowRiver";
 import NextBestAction from "./NextBestAction";
 import WhatWorks from "./WhatWorks";
 import EditTrend from "./EditTrend";
@@ -133,25 +134,6 @@ function Metric({ label, value, note, tone, featured, icon: IconComponent, trend
 }
 
 /** One stage of the pipeline, as a bar against the widest stage. */
-function FunnelRow({ label, value, of, terminal }) {
-  const share = of > 0 ? Math.max(value / of, value > 0 ? 0.02 : 0) : 0;
-  return (
-    <div
-      className="funnel-row"
-      data-terminal={terminal ? "true" : undefined}
-      title={of > 0 ? `${Math.round((value / of) * 100)}% of the widest stage` : undefined}
-    >
-      <span className="funnel-label">{label}</span>
-      <div className="funnel-track">
-        <div
-          className="funnel-fill"
-          style={{ width: `${Math.round(share * 100)}%` }}
-        />
-      </div>
-      <span className="funnel-value">{value}</span>
-    </div>
-  );
-}
 
 export default function Overview({ onError, onToast, mayAdminister, mayOwn }) {
   const campaigns = useAsked("/campaigns", onError);
@@ -374,29 +356,15 @@ export default function Overview({ onError, onToast, mayAdminister, mayOwn }) {
                 </div>
 
                 <div className="card">
-                  <div className="funnel">
-                    <FunnelRow
-                      label="Leads"
-                      value={stats.leads_total}
-                      of={stats.leads_total}
-                    />
-                    <FunnelRow
-                      label="Emailed"
-                      value={stats.leads_emailed}
-                      of={stats.leads_total}
-                    />
-                    <FunnelRow
-                      label="Replied"
-                      value={stats.replied}
-                      of={stats.leads_total}
-                    />
-                    <FunnelRow
-                      label="Meetings"
-                      value={stats.meetings_booked}
-                      of={stats.leads_total}
-                      terminal
-                    />
-                  </div>
+                  <FlowRiver
+                    waiting={waiting}
+                    stages={[
+                      { id: "leads", label: "Leads", value: stats.leads_total, to: "/leads" },
+                      { id: "emailed", label: "Emailed", value: stats.leads_emailed, to: "/leads" },
+                      { id: "replied", label: "Replied", value: stats.replied, to: "/inbox" },
+                      { id: "meetings", label: "Meetings", value: stats.meetings_booked, to: "/leads" },
+                    ]}
+                  />
                   {stats.leads_total === 0 ? (
                     <p className="hint" style={{ marginTop: "var(--space-4)" }}>
                       No leads imported yet.{" "}

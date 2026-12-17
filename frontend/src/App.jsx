@@ -22,6 +22,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 
+import { motion } from "framer-motion";
 import { useSession } from "./Auth";
 import ErrorBoundary from "./ErrorBoundary";
 import { ApiUnreachable, NotAuthenticated, getJson, getVersion } from "./api";
@@ -70,6 +71,8 @@ import "./chrome.css";
 import "./depth.css";
 import "./polish.css";
 import Backdrop from "./Backdrop";
+import HubTabs from "./HubTabs";
+import { MODES, hubEntry, hubFor, hubsFor, modeOf, visibleTabs } from "./hubs";
 
 const NOTHING = () => {};
 
@@ -210,6 +213,14 @@ function Dashboard({ session }) {
   //: half-second before the fetch returned, the screen said "No campaign yet" to somebody with
   //: two campaigns. A loading state that states a falsehood is worse than a spinner.
   const [campaignsLoaded, setCampaignsLoaded] = useState(false);
+  // The world the sidebar shows when the page is a control screen (which belongs to neither).
+  const [lastMode, setLastMode] = useState(() => {
+    try {
+      return localStorage.getItem("world") === "jobhunt" ? "jobhunt" : "outreach";
+    } catch {
+      return "outreach";
+    }
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem("sidebar-collapsed") === "1"; } catch { return false; }
   });
@@ -223,6 +234,16 @@ function Dashboard({ session }) {
   const { path } = useRoute();
   const matched = useMatch(ROUTES);
   const view = matched?.route.id ?? "overview";
+  const pageMode = modeOf(view);
+  useEffect(() => {
+    if (pageMode === "system") return;
+    setLastMode(pageMode);
+    try {
+      localStorage.setItem("world", pageMode);
+    } catch {
+      /* no storage: the switch just forgets */
+    }
+  }, [pageMode]);
   const [attention, setAttention] = useState(null);
   const [queueCount, setQueueCount] = useState(null);
 
@@ -466,6 +487,14 @@ function Dashboard({ session }) {
 
   const who = me.email || session.user?.email || "";
 
+  // Hubs are a layer over the flat `nav` above: that list says what exists, these say how it is
+  // grouped. `toFor` reads the destination from `nav`, so a path is only ever written once.
+  const access = { mayAdminister, isOperator };
+  const systemHub = hubFor("setup");
+  const systemTabs = visibleTabs(systemHub, access);
+  const sidebarMode = pageMode === "system" ? lastMode : pageMode;
+  const toFor = (id) => nav.find((item) => item.id === id)?.to ?? "/";
+
   // Every screen and every campaign, two keystrokes away. Built from the same `nav` list the
   // sidebar draws, so a screen added later appears here without anybody remembering to add it.
   const commands = [
@@ -478,6 +507,16 @@ function Dashboard({ session }) {
         icon: item.icon,
         run: () => navigate(item.to),
       })),
+    ...MODES.map((m) => ({
+      id: `mode:${m.id}`,
+      group: "Switch world",
+      label: `${m.label} world`,
+      icon: m.id === "jobhunt" ? Icons.briefcase : Icons.campaign,
+      run: () => {
+        setLastMode(m.id);
+        navigate(toFor(hubEntry(hubsFor(m.id)[0], access)));
+      },
+    })),
     ...campaigns.map((row) => ({
       id: `campaign:${row.id}`,
       group: "Switch campaign",
@@ -558,28 +597,74 @@ function Dashboard({ session }) {
         {/* An anchor per item, not a button: a real `href` is what makes middle-click, "copy
             link" and the browser's own back button work, and those three are most of what
             "pages instead of buttons" actually means to somebody using it. */}
-        {nav.map((item, index) =>
-          item.group ? (
-            <span key={`group:${item.group}`} className="nav-group-label">
-              {item.group}
-            </span>
-          ) : (
-            <Link
-              key={item.id}
-              to={item.to}
-              className="nav-item"
-              aria-current={view === item.id ? "page" : undefined}
+        {/* Two worlds and an engine room (ADR-117). The switch only changes which hubs are listed;
+            it follows the page, so a deep link into the other world flips it by itself. */}
+        <div className="mode-switch" role="tablist" aria-label="World">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              className="mode-pill"
+              aria-selected={sidebarMode === m.id}
+              onClick={() => {
+                setLastMode(m.id);
+                navigate(toFor(hubEntry(hubsFor(m.id)[0], access)));
+              }}
             >
-              <item.icon className="nav-icon" size={17} />
-              {item.label}
-              {item.count === undefined ? null : (
-                <span className="count" data-zero={item.count === 0}>
-                  {item.count}
+              {sidebarMode === m.id ? (
+                <motion.span
+                  layoutId="mode-pill"
+                  className="mode-pill-bg"
+                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                />
+              ) : null}
+              <span className="mode-pill-label">{m.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {hubsFor(sidebarMode).map((hub) => {
+          const Icon = Icons[hub.icon];
+          const count = hub.id === "conversations" ? queueCount : undefined;
+          return (
+            <Link
+              key={hub.id}
+              to={toFor(hubEntry(hub, access))}
+              className="nav-item"
+              aria-current={hubFor(view)?.id === hub.id ? "page" : undefined}
+              title={hub.label}
+            >
+              <Icon className="nav-icon" size={17} />
+              {hub.label}
+              {count === undefined || count === null ? null : (
+                <span className="count" data-zero={count === 0}>
+                  {count}
                 </span>
               )}
             </Link>
-          ),
-        )}
+          );
+        })}
+
+        {systemTabs.length > 0 ? (
+          <>
+            <span className="nav-group-label">Engine room</span>
+            <Link
+              to={toFor(hubEntry(systemHub, access))}
+              className="nav-item"
+              aria-current={pageMode === "system" ? "page" : undefined}
+              title="Setup, operations, settings, team"
+            >
+              <Icons.settings className="nav-icon" size={17} />
+              System
+              {attention?.critical_alerts > 0 ? (
+                <span className="count" data-tone="bad">
+                  {attention.critical_alerts}
+                </span>
+              ) : null}
+            </Link>
+          </>
+        ) : null}
 
         <div className="sidebar-foot">
           <button
@@ -679,6 +764,18 @@ function Dashboard({ session }) {
               )}
             </>
           ) : null}
+          {/* What needs a person, wherever they are (ADR-117). A count that links to the screen that
+              clears it, and nothing when there is nothing to do. */}
+          {queueCount > 0 && view !== "review" ? (
+            <Link
+              to="/review"
+              className="chip-attn"
+              title="Drafts waiting for your decision"
+            >
+              <span className="chip-attn-dot" />
+              {queueCount} to review
+            </Link>
+          ) : null}
           {/* Critical alerts nobody has acknowledged and the system has not closed (ADR-098). They
               close themselves when their cause clears, so this is a count of what is still wrong. */}
           {attention?.critical_alerts > 0 ? (
@@ -770,6 +867,8 @@ function Dashboard({ session }) {
 
           {/* A render error is caught per screen. One bad field name used to blank the
               whole dashboard: no message, no nav, and nothing an operator could report. */}
+          <HubTabs view={view} who={access} hrefFor={toFor} counts={{ review: queueCount }} />
+
           <ErrorBoundary resetKey={path} label={view}>
             <div key={view} className="screen-enter">
             {view === "overview" ? (
