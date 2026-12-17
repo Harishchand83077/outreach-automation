@@ -16,6 +16,7 @@
  *   else wrote, and this panel is an extension page with the extension's own privileges.
  */
 
+import { readState } from "./huntrun";
 import { ApiError, Client, type RecentJob, type Suggestion } from "./api";
 import * as config from "./config";
 import type { Collected } from "./form";
@@ -40,6 +41,11 @@ const ui = {
   fillAll: el<HTMLButtonElement>("fill-all"),
   fillReport: el("fill-report"),
   saveJob: el<HTMLButtonElement>("save-job"),
+  huntStart: el<HTMLButtonElement>("hunt-start"),
+  huntStop: el<HTMLButtonElement>("hunt-stop"),
+  huntStatus: el("hunt-status"),
+  huntPlanStart: el<HTMLButtonElement>("hunt-plan-start"),
+  huntPlan: el<HTMLTextAreaElement>("hunt-plan"),
   savePerson: el<HTMLButtonElement>("save-person"),
   personPreview: el("person-preview"),
   personName: el("person-name"),
@@ -504,3 +510,85 @@ void (async () => {
     ui.status.textContent = "Your saved token was refused. Paste a new one.";
   }
 })();
+
+
+// ---- Hunt mode (ADR-120, ADR-124): the worker runs it; the panel only asks and shows ------------
+
+let commandId = 0;
+
+async function renderHunt(): Promise<void> {
+  const state = await readState();
+  const running = state.phase === "running";
+  ui.huntStart.disabled = running;
+  ui.huntPlanStart.disabled = running;
+  ui.huntStop.hidden = !running;
+  const head = { idle: "Ready.", running: "Running", done: "Finished", stopped: "Stopped", error: "Problem" }[
+    state.phase
+  ];
+  ui.huntStatus.textContent =
+    state.phase === "idle"
+      ? head
+      : `${head}${state.label ? `: ${state.label}` : ""}. Saved ${state.created} new, ${state.duplicates} already known.`;
+  ui.huntStatus.className = state.phase === "error" ? "hunt-status error" : "hunt-status";
+}
+
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes["hunt:state"]) void renderHunt();
+});
+void renderHunt();
+void chrome.storage.local.get(["hunt:plan"]).then((got) => {
+  ui.huntPlan.value = ((got["hunt:plan"] as string[]) ?? []).join("\n");
+});
+ui.huntPlan.addEventListener("change", () => {
+  const urls = ui.huntPlan.value.split("\n").map((u) => u.trim()).filter(Boolean);
+  void chrome.storage.local.set({ "hunt:plan": urls });
+});
+
+/** Ask Chrome for just the sites about to be read. Must run inside the button press. */
+async function allowSites(urls: string[]): Promise<boolean> {
+  const origins = [...new Set(urls.flatMap((u) => {
+    try {
+      return [`${new URL(u).origin}/*`];
+    } catch {
+      return [];
+    }
+  }))];
+  if (!origins.length) return false;
+  if (await chrome.permissions.contains({ origins })) return true;
+  return chrome.permissions.request({ origins });
+}
+
+async function command(action: "start-here" | "start-plan" | "stop", tabId?: number): Promise<void> {
+  commandId += 1;
+  await chrome.storage.local.set({ "hunt:cmd": { id: Date.now() + commandId, action, tabId } });
+}
+
+function huntFail(message: string): void {
+  ui.huntStatus.textContent = message;
+  ui.huntStatus.className = "hunt-status error";
+}
+
+ui.huntStart.addEventListener("click", async () => {
+  if (!client) return huntFail("Connect first: paste your API address and token above.");
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id || !tab.url?.startsWith("https://")) return huntFail("Open a page (https://) in this window first.");
+  if (!(await allowSites([tab.url]))) return huntFail("Chrome did not allow this site, so Hunt mode cannot read it.");
+  ui.huntStatus.textContent = "Starting...";
+  await command("start-here", tab.id);
+});
+
+ui.huntPlanStart.addEventListener("click", async () => {
+  if (!client) return huntFail("Connect first: paste your API address and token above.");
+  const urls = ui.huntPlan.value.split("\n").map((u) => u.trim()).filter(Boolean);
+  await chrome.storage.local.set({ "hunt:plan": urls });
+  if (!urls.length) return huntFail("Add at least one page to your plan first.");
+  if (!(await allowSites(urls))) return huntFail("Chrome did not allow those sites, so the plan cannot run.");
+  ui.huntStatus.textContent = "Starting the plan...";
+  await command("start-plan");
+});
+
+ui.huntStop.addEventListener("click", () => {
+  ui.huntStatus.textContent = "Stopping...";
+  void chrome.storage.local.set({ "hunt:stop": true });
+  void command("stop");
+});

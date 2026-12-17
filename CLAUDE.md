@@ -33,12 +33,14 @@ gate - is what remains.**
    (undotted, so it stays editable despite the `Read(./.env.*)` deny rule — see QUESTIONS.md Q-0).
 3. **No direct pushes to `main`, no force-push.** Everything goes through a PR.
 4. **The app and its worker never fetch LinkedIn.** `linkedin_url` is stored and displayed only.
-   Exceptions, both the owner's own supervised Claude in Chrome in their own browser, on their
-   instruction, one page at a time: sending connection requests and messages (ADR-088), and reading
-   a page to save a short, cited note to the interview knowledge base (ADR-106, instructed by the
-   owner 2026-12-07). No bulk crawling, no logging in on the owner's behalf, no automation of
-   LinkedIn's own pages. LinkedIn's terms restrict automated access, so this carries the owner's
-   account risk, which the owner has accepted.
+   Exceptions, all the owner's own supervised Claude in Chrome or extension in their own
+   logged-in browser, started and stoppable by a press: sending connection requests and messages
+   (ADR-088), reading a page to save a short, cited note to the interview knowledge base (ADR-106),
+   and **Hunt mode** (ADR-120, instructed by the owner 2026-12-17): the extension may scroll and
+   refresh a feed or search page on its own, read-only, throttled and capped, to find hiring posts.
+   Still never: server-side fetching, logging in on the owner's behalf, clicking Apply, Connect,
+   Like or Follow from Hunt mode, or running unattended. LinkedIn's terms restrict automated
+   access, so this carries the owner's account risk, which the owner has accepted.
 5. **Never spend money or create paid/cloud resources.** Stop and ask.
 6. **Never invent facts about the sender.** The drafter may assert only what maps to a campaign
    persona `proof_points` id or to cited research evidence.

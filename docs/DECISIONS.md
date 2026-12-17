@@ -5866,6 +5866,24 @@ Context: 25 sidebar entries across four groups that did not match the jobs peopl
 
 **Rollback.** Revert the commit.
 
+<<<<<<< HEAD
+## ADR-120: Hunt mode, and the workflow from a post to an offer (2026-12-17)
+
+**Context.** The owner wants the extension to behave like Claude in Chrome: open a page such as
+LinkedIn and find hiring posts by scrolling and refreshing on its own, then carry each find through
+scoring, outreach, interview prep, company research and compensation. Hard rule 4 forbade
+automating LinkedIn's pages.
+
+**Decision.** The owner, who holds the account risk, instructed on 2026-12-17 that this is allowed.
+Rule 4 is amended to permit Hunt mode only: in the owner's own browser, started and stopped by a
+press, read-only, human-paced, capped (150 items and 4 minutes a run, 3 passes, a daily budget),
+sending only hiring-looking posts with text capped at 2,000 characters. Everything downstream keeps
+its gates: no automatic send, a person approves every email, paid lookups stay inside the ADR-088
+daily cap. Plan: `docs/plans/hunt-autopilot.md`.
+
+**Consequences.** `PRIVACY.md` must say that other people's public post text is stored (S51).
+The server still never fetches LinkedIn. **Rollback.** Revert the commit and the extension build.
+=======
 ## ADR-121: A stage change prepares the next stage (2026-12-17)
 
 **Context.** Plan `docs/plans/hunt-autopilot.md`: a reply or interview should open interview prep
@@ -5914,4 +5932,27 @@ never creates a lead. Keyed providers (Tracxn, Apollo, Crunchbase) are not built
 the owner's sign-up and key, done together in the browser.
 
 **Rollback.** `alembic downgrade f6b8d2e04c35`; revert the code.
+>>>>>>> origin/main
+
+## ADR-124: Hunt mode runs in the background worker, on LinkedIn's real markup (2026-12-17)
+
+**Context.** The owner pressed Start and nothing visibly happened, Stop did nothing, and asked for
+something that works on its own like Claude in Chrome. Checked on the live LinkedIn site the same
+day: the selectors in ADR-120's first build matched no post at all (the current markup is
+`role="listitem"` cards with obfuscated classes, no permalink and no `data-urn`), so a run would
+have found nothing even when it started. The new Jobs search page has no per-job links without
+clicking, which Hunt mode must never do.
+
+**Decision.** (1) The background service worker owns a run, so it continues with the panel closed;
+the panel writes a command to `chrome.storage.local` and only displays stored state, with the icon
+badge and a Stop box drawn on the page itself. (2) "My plan": a saved list of https search
+addresses (at most 12 a run), each opened in a background tab, scrolled, read and closed; started
+by one press, never by a timer, alarm or install hook (asserted in `tests/safety.test.ts`).
+(3) The reader takes posts from `role="listitem"` cards that start with "Feed post": poster link,
+visible text, `mailto:` addresses. A post is named by its poster's page plus `#hiring-<hash of the
+text>`, and the server keeps that fragment as identity for kind `post`. (4) Jobs search is not read.
+(5) Permission is requested for just the sites about to be read, inside the button press.
+Limits stay constants: 3 passes, 150 items and 4 minutes a page, 300 a day.
+
+**Rollback.** Revert; reload the extension.
 

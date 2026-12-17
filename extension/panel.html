@@ -54,6 +54,26 @@
           <button id="job-cancel" type="button" class="secondary">Cancel</button>
         </div>
       </div>
+      <section id="hunt">
+        <h2>Hunt mode</h2>
+        <p class="muted">
+          Scrolls pages for you and saves hiring posts and job cards. It only scrolls: it never
+          clicks, follows, connects or messages. It keeps running with this panel closed, shows a
+          Stop box on the page, and stops at 3 refreshes, 150 items and 4 minutes a page, and 300
+          items a day.
+        </p>
+        <p id="hunt-status" class="hunt-status">Ready.</p>
+        <div class="row">
+          <button id="hunt-start" type="button">Hunt on this page</button>
+          <button id="hunt-plan-start" type="button" class="secondary">Run my plan</button>
+          <button id="hunt-stop" type="button" class="secondary" hidden>Stop</button>
+        </div>
+        <details>
+          <summary>My plan: pages to hunt, one address per line</summary>
+          <textarea id="hunt-plan" rows="5" placeholder="https://www.linkedin.com/search/results/content/?keywords=hiring%20engineer&amp;sortBy=%22date_posted%22"></textarea>
+          <p class="muted">Each page opens in its own background tab, is scrolled and read, then closed. Up to 12 pages a run.</p>
+        </details>
+      </section>
       <div id="site-access" class="warn" hidden>
         <p>Chrome only lets this panel read the page you opened it on. To read other pages when you
         press a button, allow it once. You can withdraw it any time at chrome://extensions.</p>

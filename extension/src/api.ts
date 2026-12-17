@@ -105,6 +105,14 @@ export class Client {
     return this.call<{ person_id: string; created: boolean; state: string }>("/people", person);
   }
 
+  huntIngest(
+    items: unknown[],
+  ): Promise<{ created: number; duplicates: number; skipped: number }> {
+    return this.call<{ created: number; duplicates: number; skipped: number }>("/hunt/ingest", {
+      items,
+    });
+  }
+
   proposeAnswer(question: string, answer: string): Promise<{ saved: boolean; reason: string }> {
     return this.call<{ saved: boolean; reason: string }>("/answers", { question, answer });
   }

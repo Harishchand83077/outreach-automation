@@ -107,6 +107,24 @@ describe("the package cannot do what it promises not to", () => {
     ]);
   });
 
+  it("Hunt mode only scrolls: no click, key, form or navigation call in its page script (ADR-120)", () => {
+    const hunt = code(join(SRC, "hunt.ts")) + code(join(SRC, "huntinfo.ts"));
+
+    expect(hunt).toMatch(/window\.scrollBy/);
+    expect(hunt).not.toMatch(
+      /\.click\s*\(|dispatchEvent|\.submit\s*\(|\.focus\s*\(|KeyboardEvent|MouseEvent|location\.(href|assign|replace)\s*=|\.value\s*=(?!=)|fetch\s*\(|XMLHttpRequest/,
+    );
+    // Hard caps are constants in source, not settings a toggle can lift.
+    const run = code(join(SRC, "huntrun.ts"));
+    expect(run).toMatch(/MAX_PASSES = 3/);
+    expect(run).toMatch(/MAX_ITEMS_PER_DAY = 300/);
+    expect(run).toMatch(/MAX_PLAN_PAGES = 12/);
+    // Nothing starts it but a command the panel writes after a press: no alarm, timer or install hook.
+    const background = code(join(SRC, "background.ts"));
+    expect(background).not.toMatch(/chrome\.alarms|onInstalled|onStartup|setInterval/);
+    expect(background).toMatch(/hunt:cmd/);
+  });
+
   it("has no channel from the panel back into the page", () => {
     // The strongest form of "it cannot fill the form": even if the panel wanted to, there is
     // nothing listening. `collect.js` registers no message listener, and nothing sends one.
