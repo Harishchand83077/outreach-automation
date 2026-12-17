@@ -579,6 +579,7 @@ class TestHuntPostIdentity:
             for n in (1, 2)
         ]
 
-        body = api.post(f"{EXT}/hunt/ingest", json={"items": items}, headers=auth(token)).json()
+        response = api.post(f"{EXT}/hunt/ingest", json={"items": items}, headers=auth(token))
 
-        assert body["created"] == 2
+        assert response.status_code == 201, response.text
+        assert response.json()["created"] == 2

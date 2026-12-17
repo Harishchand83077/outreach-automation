@@ -438,6 +438,7 @@ async def hunt_ingest(
     now = datetime.now(tz=UTC)
     ctx = OrgContext(org_id=bearer.org_id)
     created: list[JobPost] = []
+    posters: set[str] = set()
     skipped = duplicates = 0
     for item in items:
         kind = str(item.get("kind") or "post")
@@ -494,7 +495,12 @@ async def hunt_ingest(
         session.add(post)
         created.append(post)
         author_url = str(item.get("author_url") or "").split("#", 1)[0].split("?", 1)[0][:2000]
-        if author and author_url.lower().startswith(("http://", "https://")):
+        if (
+            author
+            and author_url.lower().startswith(("http://", "https://"))
+            and author_url not in posters
+        ):
+            posters.add(author_url)
             have = (
                 await session.execute(
                     select(SavedPerson.id).where(
