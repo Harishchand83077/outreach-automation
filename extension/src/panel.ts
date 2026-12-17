@@ -16,6 +16,7 @@
  *   else wrote, and this panel is an extension page with the extension's own privileges.
  */
 
+import { startHunt, stopHunt } from "./huntrun";
 import { ApiError, Client, type RecentJob, type Suggestion } from "./api";
 import * as config from "./config";
 import type { Collected } from "./form";
@@ -40,6 +41,9 @@ const ui = {
   fillAll: el<HTMLButtonElement>("fill-all"),
   fillReport: el("fill-report"),
   saveJob: el<HTMLButtonElement>("save-job"),
+  huntStart: el<HTMLButtonElement>("hunt-start"),
+  huntStop: el<HTMLButtonElement>("hunt-stop"),
+  huntStatus: el("hunt-status"),
   savePerson: el<HTMLButtonElement>("save-person"),
   personPreview: el("person-preview"),
   personName: el("person-name"),
@@ -504,3 +508,44 @@ void (async () => {
     ui.status.textContent = "Your saved token was refused. Paste a new one.";
   }
 })();
+
+
+// ---- Hunt mode (ADR-120): started and stopped by a press, nothing else begins it ----------------
+
+ui.huntStart.addEventListener("click", async () => {
+  clearError();
+  if (!client) {
+    fail("Connect first.");
+    return;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) {
+    fail("No page is open in this window.");
+    return;
+  }
+  ui.huntStart.hidden = true;
+  ui.huntStop.hidden = false;
+  ui.huntStatus.hidden = false;
+  try {
+    const totals = await startHunt(client, tab.id, (t) => {
+      ui.huntStatus.textContent =
+        `Pass ${t.pass} of 3: saw ${t.seen}, saved ${t.created} new, ${t.duplicates} already known. ${t.note}`.trim();
+    });
+    const verdict = { done: "Finished", stopped: "Stopped", budget: "Stopped: today's limit", idle: "", running: "" }[
+      totals.state
+    ];
+    ui.huntStatus.textContent = `${verdict}. Saved ${totals.created} new, ${totals.duplicates} already known. They are being scored against your facts.`;
+  } catch (error) {
+    if (/permission|Cannot access/i.test(String(error))) {
+      ui.siteAccess.hidden = false;
+      fail("Chrome needs your permission to read this page. Press Allow on websites, then try again.");
+    } else {
+      fail(error instanceof Error ? error.message : "Hunt mode could not start.");
+    }
+  } finally {
+    ui.huntStart.hidden = false;
+    ui.huntStop.hidden = true;
+  }
+});
+
+ui.huntStop.addEventListener("click", () => void stopHunt());

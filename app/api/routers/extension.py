@@ -27,6 +27,7 @@ from sqlalchemy import select
 from app.api.deps import SessionDep
 from app.db.models import Capture, FitScoreRow, JobPost, SavedPerson, Suggestion
 from app.db.repo import OrgContext
+from app.domain import hunt as hunt_domain
 from app.services import api_tokens
 from app.services.autopilot import scoring as autopilot_scoring
 from app.services.candidate import profile
@@ -407,3 +408,108 @@ async def save_person(
     session.add(person)
     await session.commit()
     return {"person_id": str(person.id), "created": True, "state": person.state}
+
+
+# ---------------------------------------------------------------------------
+# ADR-120 -- Hunt mode: a batch of what the owner's own browser saw while scrolling
+# ---------------------------------------------------------------------------
+
+MAX_HUNT_ITEMS = 50
+
+
+@router.post("/hunt/ingest", status_code=status.HTTP_201_CREATED)
+async def hunt_ingest(
+    session: SessionDep,
+    items: Annotated[list[dict[str, Any]], Body(embed=True)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    """Store hiring posts and job cards that Hunt mode read. **Nothing is fetched from anywhere.**
+
+    The server decides what counts as a hiring post (the extension's filter is only a courtesy),
+    de-duplicates on the address, and hands each new posting to the same scorer as every other.
+    Post text is untrusted public text: stored, capped, never obeyed.
+    """
+    bearer = await _bearer(session, authorization)
+    if len(items) > MAX_HUNT_ITEMS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"At most {MAX_HUNT_ITEMS} items in one batch.",
+        )
+    now = datetime.now(tz=UTC)
+    ctx = OrgContext(org_id=bearer.org_id)
+    created: list[JobPost] = []
+    skipped = duplicates = 0
+    for item in items:
+        url = str(item.get("url") or "").split("#", 1)[0][:2000]
+        text = str(item.get("text") or "").strip()
+        kind = str(item.get("kind") or "post")
+        if not url.lower().startswith(("http://", "https://")):
+            skipped += 1
+            continue
+        verdict = hunt_domain.read_post(text)
+        if kind == "post" and not verdict.hiring:
+            skipped += 1
+            continue
+        if kind == "job" and not str(item.get("title") or "").strip():
+            skipped += 1
+            continue
+        key = hashlib.sha256(url.split("?", 1)[0].encode()).hexdigest()[:64]
+        known = (
+            await session.execute(
+                select(JobPost.id).where(
+                    JobPost.org_id == bearer.org_id,
+                    JobPost.source == "pasted",
+                    JobPost.external_id == key,
+                )
+            )
+        ).first()
+        if known is not None:
+            duplicates += 1
+            continue
+        author = str(item.get("author_name") or "").strip()[:300]
+        title = str(item.get("title") or "").strip() or (
+            f"{verdict.role} (hiring post)"
+            if verdict.role
+            else f"Hiring post by {author or 'a poster'}"
+        )
+        body = text[: hunt_domain.MAX_POST_CHARS]
+        if verdict.emails:
+            body += "\n\nAddresses written in the post: " + ", ".join(verdict.emails)
+        post = JobPost(
+            org_id=bearer.org_id,
+            source="pasted",
+            external_id=key,
+            company_domain=None,
+            title=title[:500],
+            body_text=body or None,
+            apply_url=url,
+            first_seen_at=now,
+            fetched_at=now,
+            created_at=now,
+        )
+        session.add(post)
+        created.append(post)
+        author_url = str(item.get("author_url") or "").split("#", 1)[0].split("?", 1)[0][:2000]
+        if author and author_url.lower().startswith(("http://", "https://")):
+            have = (
+                await session.execute(
+                    select(SavedPerson.id).where(
+                        SavedPerson.org_id == bearer.org_id, SavedPerson.profile_url == author_url
+                    )
+                )
+            ).first()
+            if have is None:
+                session.add(
+                    SavedPerson(
+                        org_id=bearer.org_id,
+                        full_name=author,
+                        headline=(str(item.get("author_headline") or "").strip()[:500] or None),
+                        company_name=(str(item.get("company_name") or "").strip()[:300] or None),
+                        profile_url=author_url,
+                    )
+                )
+    await session.flush()
+    if created:
+        await autopilot_scoring.enqueue_scores(session, ctx, created)
+    await session.commit()
+    return {"created": len(created), "duplicates": duplicates, "skipped": skipped}

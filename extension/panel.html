@@ -54,6 +54,19 @@
           <button id="job-cancel" type="button" class="secondary">Cancel</button>
         </div>
       </div>
+      <section id="hunt">
+        <h2>Hunt mode</h2>
+        <p class="muted">
+          Scrolls this page for you, a screen at a time, and saves hiring posts and job cards. It
+          only scrolls: it never clicks, follows, connects or messages. Limits: 3 refreshes, 150
+          items and 4 minutes a pass, 300 items a day. Press Stop any time.
+        </p>
+        <div class="row">
+          <button id="hunt-start" type="button" class="secondary">Start hunting on this page</button>
+          <button id="hunt-stop" type="button" class="secondary" hidden>Stop</button>
+        </div>
+        <p id="hunt-status" class="muted" hidden></p>
+      </section>
       <div id="site-access" class="warn" hidden>
         <p>Chrome only lets this panel read the page you opened it on. To read other pages when you
         press a button, allow it once. You can withdraw it any time at chrome://extensions.</p>

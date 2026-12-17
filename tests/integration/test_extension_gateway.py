@@ -521,3 +521,45 @@ class TestSavingAPerson:
         assert found.json()["state"] == "found"
         gone = api.post(f"/api/v1/people/{saved['person_id']}/dismiss", headers=owner)
         assert gone.json()["state"] == "dismissed"
+
+
+class TestHuntIngest:
+    """`POST /ext/v1/hunt/ingest` (ADR-120): the server decides what is a vacancy."""
+
+    async def test_only_hiring_posts_are_stored_and_a_repeat_is_a_duplicate(self, api, db, org):
+        token = await mint(db, org, scopes=[api_tokens.EXT_SUGGEST_SCOPE])
+        batch = {
+            "items": [
+                {
+                    "kind": "post",
+                    "url": "https://www.example.com/feed/update/1",
+                    "text": (
+                        "We're hiring a Backend Engineer in Pune. Send your CV to hr@example.com"
+                    ),
+                    "author_name": "Asha Rao",
+                    "author_url": "https://www.example.com/in/asha",
+                },
+                {
+                    "kind": "post",
+                    "url": "https://www.example.com/feed/update/2",
+                    "text": "#OpenToWork looking for a new role",
+                },
+                {"kind": "post", "url": "javascript:alert(1)", "text": "We're hiring"},
+            ]
+        }
+
+        first = api.post(f"{EXT}/hunt/ingest", json=batch, headers=auth(token)).json()
+        again = api.post(f"{EXT}/hunt/ingest", json=batch, headers=auth(token)).json()
+
+        assert first == {"created": 1, "duplicates": 0, "skipped": 2}
+        assert again["created"] == 0 and again["duplicates"] == 1
+
+    async def test_a_batch_over_the_limit_is_refused(self, api, db, org):
+        token = await mint(db, org, scopes=[api_tokens.EXT_SUGGEST_SCOPE])
+        items = [
+            {"kind": "post", "url": f"https://x.example.com/{i}", "text": "hi"} for i in range(51)
+        ]
+
+        response = api.post(f"{EXT}/hunt/ingest", json={"items": items}, headers=auth(token))
+
+        assert response.status_code == 422

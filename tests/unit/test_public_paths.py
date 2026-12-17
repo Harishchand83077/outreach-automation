@@ -65,6 +65,8 @@ _AUTH_IN_BODY = frozenset(
         ("GET", "/ext/v1/jobs/recent"),
         # ADR-084: save the one person whose page the user is viewing
         ("POST", "/ext/v1/people"),
+        # ADR-120: Hunt mode batch ingest, same bearer-in-header pattern
+        ("POST", "/ext/v1/hunt/ingest"),
     }
 )
 

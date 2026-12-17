@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S50-S51 - hunt autopilot starts - 2026-12-17. `needs-human` (rule 4 amended, extension behaviour).** ADR-120, plan `docs/plans/hunt-autopilot.md`. Owner instructed Hunt mode: the extension scrolls and refreshes the page you are on and saves hiring posts and job cards (`POST /ext/v1/hunt/ingest`, server-side classifier `domain/hunt.py`). Read-only, capped, started and stopped by a press. LinkedIn selectors are written from knowledge of its markup and **have not been checked against the live site**; do that in Claude in Chrome before trusting the yield. Next: S52 stage triggers (interview booked -> prep pack, offer -> company brief), S53 compensation, S54 daily connectors (need sign-ups). No migration. Reload the unpacked extension and redeploy the API.
+
 **S49 - add jobs where matches are - 2026-12-17.** ADR-119. Postings and boards moved from Profile to the foot of Matches; Profile is "Your profile"; the Pipeline galaxy is opt-in. UI only, no migration. Redeploy the dashboard.
 
 **S48 - one pipeline, in order - 2026-12-17.** ADR-118. Cockpit, Opportunities and Shortlist were three views of one funnel; now Matches (was Shortlist) feeds Pipeline (Board and List tabs), and both sidebars follow the order the work happens. Opportunities lost its duplicate board. No migration, no API change. Redeploy the dashboard. #259 and #233 merged; #256 (framer-motion 15) and #240 (cryptography 51, mypy error in `research/net.py`) are still open.

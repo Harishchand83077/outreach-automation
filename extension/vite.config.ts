@@ -27,6 +27,7 @@ export default defineConfig({
         collect: resolve(here, "src/collect.ts"),
         job: resolve(here, "src/job.ts"),
         person: resolve(here, "src/person.ts"),
+        hunt: resolve(here, "src/hunt.ts"),
       },
       output: {
         entryFileNames: "[name].js",

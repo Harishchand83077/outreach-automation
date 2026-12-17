@@ -216,6 +216,17 @@ mailbox credentials. No route returns it, no log line holds it, `__repr__` does 
 it travels to the provider in a header rather than in a URL -- a credential in a query string is a
 credential in an access log.
 
+## Hunt mode (ADR-120)
+
+On the owner's press, the extension scrolls the page they are looking at (it does nothing else to
+the page) and sends **hiring posts and job cards** it can see: the post's address, its text up to
+2,000 characters, the poster's name, profile address and headline, and the company name. This is
+other people's public text; it is stored in the owner's workspace, scored against the owner's
+facts, and removed by the same retention sweep as other postings. Posts that offer the poster
+(for example "open to work") are dropped by the server, which does not trust the extension's own
+filter. The server never fetches LinkedIn. Limits are fixed in source: 3 passes, 150 items and
+4 minutes a pass, 300 items a day.
+
 ## The Chrome extension (F8, ADR-039)
 
 The extension sends two things, and only when the user presses a button:
