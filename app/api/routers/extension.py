@@ -440,9 +440,13 @@ async def hunt_ingest(
     created: list[JobPost] = []
     skipped = duplicates = 0
     for item in items:
-        url = str(item.get("url") or "").split("#", 1)[0][:2000]
-        text = str(item.get("text") or "").strip()
         kind = str(item.get("kind") or "post")
+        raw_url = str(item.get("url") or "")
+        # A feed post has no address of its own, so the extension names it by its poster's page
+        # plus a hash of its text after a `#`. That fragment is the identity and is kept; for
+        # anything else it is dropped as usual.
+        url = (raw_url if kind == "post" else raw_url.split("#", 1)[0])[:2000]
+        text = str(item.get("text") or "").strip()
         if not url.lower().startswith(("http://", "https://")):
             skipped += 1
             continue

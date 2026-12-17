@@ -43,6 +43,33 @@ describe("reading a feed", () => {
   });
 });
 
+describe("reading the current LinkedIn markup", () => {
+  // jsdom has no layout, so `innerText` is undefined and the reader falls back to textContent;
+  // newlines are kept by writing each line as its own block.
+  const NEW = `
+  <div role="listitem" componentkey="update-card-abc">
+    <div>Feed post</div>
+    <a href="https://www.linkedin.com/in/joshi-sameer/?x=1"><span>Sam Joshi</span></a>
+    <div>Technical Recruiter at Acme Staffing</div>
+    <div>We are hiring a Backend Engineer in Pune.</div>
+    <a href="mailto:hr@acme.example">hr@acme.example</a>
+  </div>
+  <div role="listitem"><div>Feed post</div>
+    <a href="https://www.linkedin.com/in/open/"><span>Ola</span></a>
+    <div>I'm exploring my next role #OpenToWork hiring managers welcome</div></div>`;
+  const doc = new DOMParser().parseFromString(NEW, "text/html");
+
+  it("finds the hiring post, ignores the job seeker, and gives a stable id", () => {
+    const first = readHunt(doc, "https://www.linkedin.com/search/results/content/");
+    const again = readHunt(doc, "https://www.linkedin.com/search/results/content/");
+
+    expect(first).toHaveLength(1);
+    expect(first[0]!.url).toMatch(/^https:\/\/www\.linkedin\.com\/in\/joshi-sameer\/#hiring-[a-z0-9]+$/);
+    expect(first[0]!.author_name).toBe("Sam Joshi");
+    expect(again[0]!.url).toBe(first[0]!.url);
+  });
+});
+
 describe("hiring intent", () => {
   it("rejects somebody offering themselves", () => {
     expect(looksLikeHiring("I'm actively seeking a role. We are hiring? no")).toBe(false);

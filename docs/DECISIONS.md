@@ -5934,3 +5934,25 @@ the owner's sign-up and key, done together in the browser.
 **Rollback.** `alembic downgrade f6b8d2e04c35`; revert the code.
 >>>>>>> origin/main
 
+## ADR-124: Hunt mode runs in the background worker, on LinkedIn's real markup (2026-12-17)
+
+**Context.** The owner pressed Start and nothing visibly happened, Stop did nothing, and asked for
+something that works on its own like Claude in Chrome. Checked on the live LinkedIn site the same
+day: the selectors in ADR-120's first build matched no post at all (the current markup is
+`role="listitem"` cards with obfuscated classes, no permalink and no `data-urn`), so a run would
+have found nothing even when it started. The new Jobs search page has no per-job links without
+clicking, which Hunt mode must never do.
+
+**Decision.** (1) The background service worker owns a run, so it continues with the panel closed;
+the panel writes a command to `chrome.storage.local` and only displays stored state, with the icon
+badge and a Stop box drawn on the page itself. (2) "My plan": a saved list of https search
+addresses (at most 12 a run), each opened in a background tab, scrolled, read and closed; started
+by one press, never by a timer, alarm or install hook (asserted in `tests/safety.test.ts`).
+(3) The reader takes posts from `role="listitem"` cards that start with "Feed post": poster link,
+visible text, `mailto:` addresses. A post is named by its poster's page plus `#hiring-<hash of the
+text>`, and the server keeps that fragment as identity for kind `post`. (4) Jobs search is not read.
+(5) Permission is requested for just the sites about to be read, inside the button press.
+Limits stay constants: 3 passes, 150 items and 4 minutes a page, 300 a day.
+
+**Rollback.** Revert; reload the extension.
+

@@ -1,11 +1,12 @@
 /**
- * Running Hunt mode from the panel (ADR-120): the owner presses Start, and stays in charge.
+ * Running Hunt mode (ADR-120, reworked ADR-124): owned by the background service worker, so it
+ * keeps going with the side panel closed and the owner on another tab.
  *
- * Each pass injects `hunt.js` into the tab the owner is on, forwards what it finds to the API in
- * batches of at most 50, then, if passes remain, waits a human-sized while, reloads the tab and
- * goes again. **Stop** sets a flag the page script checks between scrolls. Hard limits live here
- * and in `hunt.ts`: 3 passes, 150 items and 4 minutes a pass, 300 items a day. They are constants
- * rather than settings on purpose: a limit that a toggle can lift is a suggestion.
+ * Two ways in, both started by a press: **this page** (scroll the tab you are on, refresh up to 3
+ * times) or **my plan** (open each saved search address in its own background tab, scroll it, read
+ * it, close it, go to the next). Stop is a flag the page script checks every step; a Stop box is
+ * also drawn on the page itself. Hard limits are constants, not settings: 3 passes on a page,
+ * 150 items and 4 minutes a pass, 12 plan pages a run, 300 items a day.
  */
 
 import type { HuntItem } from "./huntinfo";
@@ -14,15 +15,19 @@ export const MAX_PASSES = 3;
 export const MAX_ITEMS_PER_PASS = 150;
 export const MAX_MS_PER_PASS = 4 * 60 * 1000;
 export const MAX_ITEMS_PER_DAY = 300;
+export const MAX_PLAN_PAGES = 12;
 const BATCH = 50;
 
-export interface HuntTotals {
+export type Phase = "idle" | "running" | "done" | "stopped" | "error";
+
+export interface HuntState {
+  phase: Phase;
+  label: string;
   pass: number;
   seen: number;
   created: number;
   duplicates: number;
-  state: "idle" | "running" | "done" | "stopped" | "budget";
-  note: string;
+  updatedAt: number;
 }
 
 export interface HuntApi {
@@ -31,6 +36,22 @@ export interface HuntApi {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const today = (): string => new Date().toISOString().slice(0, 10);
+
+export const blank = (): HuntState => ({
+  phase: "idle", label: "", pass: 0, seen: 0, created: 0, duplicates: 0, updatedAt: Date.now(),
+});
+
+export async function readState(): Promise<HuntState> {
+  const got = (await chrome.storage.local.get(["hunt:state"]))["hunt:state"] as HuntState | undefined;
+  return got ?? blank();
+}
+
+async function publish(state: HuntState): Promise<void> {
+  state.updatedAt = Date.now();
+  await chrome.storage.local.set({ "hunt:state": state });
+  await chrome.action.setBadgeText({ text: state.phase === "running" ? String(state.created || "…") : "" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#2f6fed" });
+}
 
 /** Items still allowed today, from a count kept in this browser only. */
 export async function budgetLeft(): Promise<number> {
@@ -49,91 +70,139 @@ async function spend(count: number): Promise<void> {
 }
 
 async function waitForLoad(tabId: number): Promise<void> {
-  for (let i = 0; i < 60; i += 1) {
+  for (let i = 0; i < 80; i += 1) {
     const tab = await chrome.tabs.get(tabId);
     if (tab.status === "complete") return;
     await sleep(500);
   }
 }
 
-/** Drain every batch key the page script has written, send it, and delete it. */
-async function drain(api: HuntApi, totals: HuntTotals): Promise<void> {
+/** Sleep in short pieces: each storage read also keeps the service worker alive. */
+async function pause(ms: number): Promise<boolean> {
+  for (let left = ms; left > 0; left -= 3000) {
+    await sleep(Math.min(3000, left));
+    if ((await chrome.storage.local.get(["hunt:stop"]))["hunt:stop"]) return true;
+  }
+  return false;
+}
+
+async function drain(api: HuntApi, state: HuntState): Promise<void> {
   const all = await chrome.storage.local.get(null);
   for (const key of Object.keys(all).filter((k) => k.startsWith("hunt:batch:")).sort()) {
     const items = all[key] as HuntItem[];
     for (let at = 0; at < items.length; at += BATCH) {
       const left = await budgetLeft();
-      if (left <= 0) {
-        totals.state = "budget";
-        break;
-      }
+      if (left <= 0) break;
       const slice = items.slice(at, at + Math.min(BATCH, left));
       const result = await api.huntIngest(slice);
-      totals.created += result.created;
-      totals.duplicates += result.duplicates;
+      state.created += result.created;
+      state.duplicates += result.duplicates;
       await spend(slice.length);
     }
     await chrome.storage.local.remove(key);
   }
 }
 
-export async function stopHunt(): Promise<void> {
-  await chrome.storage.local.set({ "hunt:stop": true });
+async function stopped(): Promise<boolean> {
+  return Boolean((await chrome.storage.local.get(["hunt:stop"]))["hunt:stop"]);
 }
 
-/** Runs up to `MAX_PASSES` passes on one tab. Resolves with the totals when finished or stopped. */
-export async function startHunt(
-  api: HuntApi,
-  tabId: number,
-  onUpdate: (totals: HuntTotals) => void,
-): Promise<HuntTotals> {
-  const totals: HuntTotals = { pass: 0, seen: 0, created: 0, duplicates: 0, state: "running", note: "" };
-  if ((await budgetLeft()) <= 0) {
-    totals.state = "budget";
-    totals.note = "Today's limit of items is used up. It resets tomorrow.";
-    onUpdate(totals);
-    return totals;
+/** Scroll and read one tab until its script finishes. Returns true if the owner stopped it. */
+async function huntTab(api: HuntApi, tabId: number, state: HuntState): Promise<boolean> {
+  await chrome.storage.local.remove("hunt:status");
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["hunt.js"] });
+  for (;;) {
+    await sleep(1500);
+    await drain(api, state);
+    const status = (await chrome.storage.local.get(["hunt:status"]))["hunt:status"] as
+      | { state: string; seen: number }
+      | undefined;
+    if (status) state.label = `scanning, ${status.seen} seen on this page`;
+    await publish(state);
+    if (status && status.state !== "running") {
+      await drain(api, state);
+      return status.state === "stopped";
+    }
+    if (await stopped()) {
+      // The page script sees the same flag; give it a moment to write its last batch.
+      await sleep(2500);
+      await drain(api, state);
+      return true;
+    }
   }
+}
+
+async function finish(state: HuntState, phase: Phase, label: string): Promise<HuntState> {
+  state.phase = phase;
+  state.label = label;
+  await publish(state);
+  return state;
+}
+
+async function begin(label: string): Promise<HuntState | null> {
+  const previous = await readState();
+  if (previous.phase === "running" && Date.now() - previous.updatedAt < 120000) return null;
   await chrome.storage.local.set({
     "hunt:params": { maxItems: MAX_ITEMS_PER_PASS, maxMs: MAX_MS_PER_PASS },
     "hunt:stop": false,
   });
-  for (let pass = 1; pass <= MAX_PASSES && totals.state === "running"; pass += 1) {
-    totals.pass = pass;
-    await chrome.storage.local.remove("hunt:status");
-    await chrome.scripting.executeScript({ target: { tabId }, files: ["hunt.js"] });
-    for (;;) {
-      await sleep(1500);
-      await drain(api, totals);
-      const status = (await chrome.storage.local.get(["hunt:status"]))["hunt:status"] as
-        | { state: string; seen: number; reason?: string }
-        | undefined;
-      if (status) totals.seen = Math.max(totals.seen, status.seen);
-      onUpdate(totals);
-      if (totals.state !== "running") break;
-      if (status && status.state !== "running") {
-        await drain(api, totals);
-        if (status.state === "stopped") totals.state = "stopped";
-        break;
+  const state = { ...blank(), phase: "running" as Phase, label };
+  await publish(state);
+  return state;
+}
+
+/** The tab the owner is on: up to MAX_PASSES scrolls, refreshing between them. */
+export async function startHere(api: HuntApi, tabId: number): Promise<HuntState> {
+  const state = await begin("starting");
+  if (!state) return readState();
+  try {
+    if ((await budgetLeft()) <= 0) return await finish(state, "done", "Today's limit is used up. It resets tomorrow.");
+    for (let pass = 1; pass <= MAX_PASSES; pass += 1) {
+      state.pass = pass;
+      if (await huntTab(api, tabId, state)) return await finish(state, "stopped", "Stopped.");
+      if (pass < MAX_PASSES) {
+        state.label = "waiting before the next refresh";
+        await publish(state);
+        if (await pause(20000 + Math.random() * 20000)) return await finish(state, "stopped", "Stopped.");
+        await chrome.tabs.reload(tabId);
+        await waitForLoad(tabId);
+        await sleep(2500);
       }
     }
-    if (totals.state !== "running") break;
-    if (pass < MAX_PASSES) {
-      totals.note = "Waiting before the next refresh.";
-      onUpdate(totals);
-      await sleep(20000 + Math.random() * 20000);
-      const stopped = (await chrome.storage.local.get(["hunt:stop"]))["hunt:stop"];
-      if (stopped) {
-        totals.state = "stopped";
-        break;
-      }
-      await chrome.tabs.reload(tabId);
-      await waitForLoad(tabId);
-      await sleep(2500);
-      totals.note = "";
-    }
+    return await finish(state, "done", "Finished.");
+  } catch (error) {
+    return finish(state, "error", error instanceof Error ? error.message : "Hunt mode failed.");
   }
-  if (totals.state === "running") totals.state = "done";
-  onUpdate(totals);
-  return totals;
+}
+
+/** Each saved address in turn, in a background tab that is closed afterwards. */
+export async function startPlan(api: HuntApi, urls: string[]): Promise<HuntState> {
+  const state = await begin("starting the plan");
+  if (!state) return readState();
+  const pages = urls.filter((u) => /^https:\/\//i.test(u)).slice(0, MAX_PLAN_PAGES);
+  try {
+    if (!pages.length) return await finish(state, "error", "Your plan has no https:// addresses yet.");
+    for (const [index, url] of pages.entries()) {
+      if ((await budgetLeft()) <= 0) return await finish(state, "done", "Today's limit is used up.");
+      state.pass = index + 1;
+      state.label = `page ${index + 1} of ${pages.length}`;
+      await publish(state);
+      const tab = await chrome.tabs.create({ url, active: false });
+      const tabId = tab.id;
+      if (tabId === undefined) continue;
+      try {
+        await waitForLoad(tabId);
+        await sleep(3000 + Math.random() * 2000);
+        if (await huntTab(api, tabId, state)) return await finish(state, "stopped", "Stopped.");
+      } finally {
+        await chrome.tabs.remove(tabId).catch(() => undefined);
+      }
+      if (index < pages.length - 1 && (await pause(8000 + Math.random() * 10000))) {
+        return await finish(state, "stopped", "Stopped.");
+      }
+    }
+    return await finish(state, "done", "Plan finished.");
+  } catch (error) {
+    return finish(state, "error", error instanceof Error ? error.message : "Hunt mode failed.");
+  }
 }

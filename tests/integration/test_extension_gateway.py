@@ -532,7 +532,7 @@ class TestHuntIngest:
             "items": [
                 {
                     "kind": "post",
-                    "url": "https://www.example.com/feed/update/1",
+                    "url": "https://www.example.com/in/asha/#hiring-abc1",
                     "text": (
                         "We're hiring a Backend Engineer in Pune. Send your CV to hr@example.com"
                     ),
@@ -563,3 +563,22 @@ class TestHuntIngest:
         response = api.post(f"{EXT}/hunt/ingest", json={"items": items}, headers=auth(token))
 
         assert response.status_code == 422
+
+
+class TestHuntPostIdentity:
+    async def test_two_posts_by_one_poster_are_two_postings(self, api, db, org):
+        token = await mint(db, org, scopes=[api_tokens.EXT_SUGGEST_SCOPE])
+        items = [
+            {
+                "kind": "post",
+                "url": f"https://www.example.com/in/asha/#hiring-{n}",
+                "text": f"We are hiring a Designer number {n}",
+                "author_name": "Asha",
+                "author_url": "https://www.example.com/in/asha/",
+            }
+            for n in (1, 2)
+        ]
+
+        body = api.post(f"{EXT}/hunt/ingest", json={"items": items}, headers=auth(token)).json()
+
+        assert body["created"] == 2

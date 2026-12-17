@@ -118,6 +118,11 @@ describe("the package cannot do what it promises not to", () => {
     const run = code(join(SRC, "huntrun.ts"));
     expect(run).toMatch(/MAX_PASSES = 3/);
     expect(run).toMatch(/MAX_ITEMS_PER_DAY = 300/);
+    expect(run).toMatch(/MAX_PLAN_PAGES = 12/);
+    // Nothing starts it but a command the panel writes after a press: no alarm, timer or install hook.
+    const background = code(join(SRC, "background.ts"));
+    expect(background).not.toMatch(/chrome\.alarms|onInstalled|onStartup|setInterval/);
+    expect(background).toMatch(/hunt:cmd/);
   });
 
   it("has no channel from the panel back into the page", () => {

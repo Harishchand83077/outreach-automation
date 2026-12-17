@@ -104,9 +104,54 @@ function jobFrom(box: Element, base: string): HuntItem | null {
   };
 }
 
+/** A short stable hash (FNV-1a) so the same post gets the same id on every scan. */
+function hash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * LinkedIn's current feed and search markup (checked on the live site 2026-12-17): each post is a
+ * `role="listitem"` whose text starts with "Feed post", with obfuscated class names, no permalink
+ * and no `data-urn`. What is stable is the structure: the poster's profile link, the visible text
+ * and `mailto:` links. A post is identified by its poster's address plus a hash of its text, so a
+ * rescan finds the same id and the server de-duplicates; the address points at the poster's page.
+ */
+function listItemPost(box: Element, base: string): HuntItem | null {
+  const raw = (box as HTMLElement).innerText ?? box.textContent ?? "";
+  if (!/^\s*Feed post\b/i.test(raw)) return null;
+  const lines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
+  const text = lines.slice(1).join("\n").slice(0, MAX_POST_CHARS);
+  if (!text || !looksLikeHiring(text)) return null;
+  const profile = box.querySelector('a[href*="/in/"], a[href*="/company/"]');
+  const profileUrl = absolute(profile?.getAttribute("href"), base);
+  if (!profileUrl) return null;
+  const name = clean((profile?.textContent ?? "").split("\n")[0]) || clean(lines[1]);
+  const headline =
+    lines.slice(2).find((l) => l.length > 12 && !/^(•|\d+(st|nd|rd|th\+?)|\d+\s?[a-z]{1,2}\b|follow)/i.test(l)) ?? "";
+  return {
+    kind: "post",
+    url: `${profileUrl}#hiring-${hash(text)}`,
+    text,
+    title: "",
+    author_name: name.replace(/\s*•.*$/, "").slice(0, 300),
+    author_url: profileUrl,
+    author_headline: clean(headline).slice(0, 500),
+    company_name: "",
+  };
+}
+
 /** Everything hiring-shaped currently in the document, one record per distinct address. */
 export function readHunt(doc: Document, href: string): HuntItem[] {
   const found = new Map<string, HuntItem>();
+  for (const box of Array.from(doc.querySelectorAll('[role="listitem"]'))) {
+    const item = listItemPost(box, href);
+    if (item && !found.has(item.url)) found.set(item.url, item);
+  }
   for (const box of Array.from(doc.querySelectorAll(POST_BOX))) {
     const item = postFrom(box, href);
     if (item && !found.has(item.url)) found.set(item.url, item);
