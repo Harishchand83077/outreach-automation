@@ -71,6 +71,8 @@ class JobKind:
     #: Score one finished mock session from its transcript (ADR-102). Its own kind because it is
     #: the single most expensive free-chain call in the system and must not starve drafting.
     SCORE_SESSION = "score_session"
+    #: Read the public funding and hiring feeds once a day for one workspace (ADR-123).
+    POLL_MARKET = "poll_market"
 
 
 class QueueFull(Exception):

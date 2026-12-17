@@ -4,6 +4,8 @@ Updated 2026-11-22 (restructured; full history in `docs/archive/`). Read this wi
 
 ## Handoff note (rewrite at the end of every session)
 
+**S54 - daily market feeds - 2026-12-17. `needs-human` (migration).** ADR-123. A daily `poll_market` job reads public funding feeds (Inc42, YourStory, ET, TechCrunch) and the Hacker News hiring thread into `market_events`; a Market tab under Discover lets you watch or dismiss; India hiring posts are scored onto Matches. Migration `a7c3e9d15b48`, rollback `alembic downgrade f6b8d2e04c35`. Stacked on S53. Keyed providers (Tracxn, Apollo, Crunchbase) wait for you to sign up and give a key.
+
 **S53 - what should this pay - 2026-12-17.** ADR-122. `POST /compensation/estimate` and a "What should this pay?" panel on an opportunity from in-conversation onward: a band from stated ranges in saved postings (same role and level) plus benchmarks you paste with a source; no number below 3 ranges, no conversion, no model. Stacked on S52 (#264). No migration. Redeploy API and dashboard.
 
 **S52 - stage triggers - 2026-12-17.** ADR-121. Moving an opportunity to in conversation or interviewing creates the interview, queues the prep pack and adds a task; offer adds a "check the brief and pay range" task. The status route now also returns `interview_id`. No migration. Redeploy the API.
