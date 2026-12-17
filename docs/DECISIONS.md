@@ -5879,3 +5879,21 @@ no credit and approves nothing. No migration: it uses existing tables and job ki
 
 **Rollback.** Revert; existing interviews and tasks stay and are harmless.
 
+## ADR-122: Pay ranges from evidence, never estimated (2026-12-17)
+
+**Context.** The owner wants to know what to ask for, and said pay depends on role, the current
+market and other factors. A model asked "what does this pay" returns a confident number nobody
+checked.
+
+**Decision.** `domain/compensation` builds a band (floor = median of lows, middle = median of
+midpoints, stretch = 75th percentile of highs) only from ranges somebody wrote down: stated pay in
+saved job postings for the same role family and level (Hunt mode fills these), benchmarks the owner
+pastes with a source, and the owner's offer for comparison. Fewer than 3 matching ranges gives no
+number and says what to paste. No currency is converted. Company stage, funding, city and level
+are returned as notes, not multiplied in, because by how much they matter is a judgement.
+`POST /compensation/estimate` is stateless and free; the Opportunity screen shows it from the
+in-conversation stage. Glassdoor-style sites forbid scraping, so their figures arrive only by paste.
+No migration.
+
+**Rollback.** Revert.
+

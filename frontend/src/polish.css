@@ -1052,3 +1052,6 @@ kbd {
 .add-jobs { margin-top: 18px; }
 .add-jobs > summary { cursor: pointer; padding: 4px 0; }
 .add-jobs[open] > summary { margin-bottom: 12px; }
+
+.paycheck-form { display: grid; gap: 8px; max-width: 520px; }
+.paycheck-result { margin-top: 10px; }

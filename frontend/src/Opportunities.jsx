@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 
 import { FitGauge } from "./FitGauge";
+import PayCheck from "./PayCheck";
 import { Empty, PageHeader, Skeleton, useLoad } from "./ui";
 import { getJson, postJson } from "./api";
 import "./cockpit.css";
@@ -198,6 +199,10 @@ function OppDetail({ opp, onClose, onRefresh }) {
           </>
         )}
       </section>
+
+      {["in_conversation", "interviewing", "offer"].includes(opp.status) ? (
+        <PayCheck title={opp.title} domain={opp.company_domain} />
+      ) : null}
 
       <section>
         <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Timeline</div>
