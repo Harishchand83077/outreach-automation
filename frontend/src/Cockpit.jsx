@@ -238,6 +238,7 @@ export default function Cockpit({ campaign, onError, onToast }) {
   const [moved, setMoved] = useState({});
   const [overColumn, setOverColumn] = useState(null);
   const [open, setOpen] = useState(null);
+  const [showMap, setShowMap] = useState(false);
 
   const cards = useMemo(() => {
     const color = (id) => COLUMNS.find((column) => column.id === id)?.color;
@@ -339,13 +340,15 @@ export default function Cockpit({ campaign, onError, onToast }) {
     <div className="cockpit">
       <div className="aurora" aria-hidden="true" />
 
-      <section className="cp-hero">
+      <section className={`cp-hero${showMap ? "" : " cp-hero-flat"}`}>
         <div className="cp-hero-copy">
           <p className="cp-eyebrow">Job hunt</p>
           <h1>Your hunt, at a glance</h1>
           <p className="muted">
-            Every job is a node: bigger is a better fit, colour is the stage. Drag the map to spin
-            it, click a node to open it, and drag cards below to move them along.
+            Drag cards between stages to move them along; click one to open its pack.{" "}
+            <button type="button" className="link" onClick={() => setShowMap((on) => !on)}>
+              {showMap ? "Hide the map" : "Show as a map"}
+            </button>
           </p>
           <div className="cp-stat-row">
             <div className="cp-stat">
@@ -374,11 +377,13 @@ export default function Cockpit({ campaign, onError, onToast }) {
             </div>
           </div>
         </div>
-        <div className="cp-hero-scene">
-          <Suspense fallback={<div className="scene-loading" />}>
-            <Galaxy nodes={cards} onSelect={setOpen} reducedMotion={Boolean(reduced)} />
-          </Suspense>
-        </div>
+        {showMap ? (
+          <div className="cp-hero-scene">
+            <Suspense fallback={<div className="scene-loading" />}>
+              <Galaxy nodes={cards} onSelect={setOpen} reducedMotion={Boolean(reduced)} />
+            </Suspense>
+          </div>
+        ) : null}
       </section>
 
       <section className="board" aria-label="Pipeline">

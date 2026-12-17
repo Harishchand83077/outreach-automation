@@ -443,7 +443,7 @@ function Dashboard({ session }) {
     { group: "Job hunt" },
     {
       id: "jobhunt",
-      label: "Job hunt",
+      label: "Your profile",
       icon: Icons.briefcase,
       to: "/job-hunt",
     },
@@ -896,7 +896,7 @@ function Dashboard({ session }) {
               ) : view === "cockpit" ? (
                 <Cockpit campaign={campaign} onError={handle} onToast={toast} />
               ) : view === "shortlist" ? (
-                <Shortlist campaign={campaign} onError={handle} onToast={toast} />
+                <Shortlist campaign={campaign} mayAdminister={mayAdminister} onError={handle} onToast={toast} />
               ) : view === "signals" ? (
                 <Signals
                   mayAdminister={mayAdminister}

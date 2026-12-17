@@ -13,6 +13,7 @@ import { getJson, postJson, putJson } from "./api";
 import Basics from "./Basics";
 import { FitGauge } from "./FitGauge";
 import { useLoad } from "./useLoad";
+import { Postings } from "./JobHunt";
 import { Empty, Icons, PageHeader, SkeletonList } from "./ui";
 
 function CopyNote({ text, onToast }) {
@@ -208,7 +209,7 @@ export function Pack({ jobPostId, campaign, onError, onToast, onChanged }) {
   );
 }
 
-export default function Shortlist({ campaign, onError, onToast }) {
+export default function Shortlist({ campaign, onError, onToast, mayAdminister }) {
   const list = useLoad("/shortlist", onError);
   const settings = useLoad("/autopilot/settings", onError);
   const campaigns = useLoad("/campaigns", onError);
@@ -366,6 +367,13 @@ export default function Shortlist({ campaign, onError, onToast }) {
           </ul>
         )}
       </section>
+
+      <details className="card add-jobs">
+        <summary>
+          <strong>Add jobs</strong> <span className="muted">paste a posting or watch a board</span>
+        </summary>
+        <Postings onError={onError} onToast={onToast} mayAdminister={mayAdminister} />
+      </details>
     </>
   );
 }

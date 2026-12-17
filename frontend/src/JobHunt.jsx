@@ -35,7 +35,6 @@ import { useLoad } from "./useLoad";
 import { Drawer, Empty, Icons, PageHeader, SkeletonList } from "./ui";
 
 const TABS = [
-  { id: "postings", label: "Postings" },
   { id: "profile", label: "Your facts" },
   { id: "resume", label: "Resume & applications" },
   { id: "network", label: "Referrals" },
@@ -64,7 +63,7 @@ function Loading({ failed, data, what }) {
   return null;
 }
 
-function Postings({ onError, onToast, mayAdminister }) {
+export function Postings({ onError, onToast, mayAdminister }) {
   const posts = useLoad("/job-posts", onError);
   // Scores by posting id, loaded only for the posting somebody asked about. **Scoring calls a
   // model**, so it never happens on load or on a tab change -- the same rule that keeps a
@@ -1305,18 +1304,19 @@ function Contacts({ campaign, onError, onToast, mayAdminister }) {
 }
 
 export default function JobHunt({ campaign, onError, onToast, mayAdminister }) {
-  const [tab, setTab] = useState("postings");
+  const [tab, setTab] = useState("profile");
 
   return (
     <>
       <PageHeader
         icon={Icons.briefcase}
         eyebrow="Job hunt"
-        title={<>Job hunt</>}
+        title={<>Your profile</>}
       >
-        The candidate half of this system: postings, the facts you are willing
-        to claim, a tailored resume built only from those facts, your own
-        network, and hiring contacts on your own provider key.{" "}
+        Who you are to a recruiter: the facts you are willing to claim, a
+        tailored resume built only from those facts, your own network, and
+        hiring contacts on your own provider key. Add jobs and boards on the
+        Matches screen.{" "}
         <strong>Nothing on this screen contacts anybody.</strong>
       </PageHeader>
 
@@ -1342,13 +1342,7 @@ export default function JobHunt({ campaign, onError, onToast, mayAdminister }) {
         ))}
       </div>
 
-      {tab === "postings" ? (
-        <Postings
-          onError={onError}
-          onToast={onToast}
-          mayAdminister={mayAdminister}
-        />
-      ) : tab === "profile" ? (
+      {tab === "profile" ? (
         <Profile onError={onError} onToast={onToast} />
       ) : tab === "resume" ? (
         <ResumeAndApplications onError={onError} onToast={onToast} />

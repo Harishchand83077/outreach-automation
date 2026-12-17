@@ -5858,3 +5858,11 @@ Context: 25 sidebar entries across four groups that did not match the jobs peopl
 
 **Rollback.** Revert the commit.
 
+## ADR-119: Adding jobs lives where matches appear; the map is opt-in (2026-12-17)
+
+**Context.** After ADR-118 the job-hunt flow was Matches then Pipeline, but the way to add a posting or watch a board sat inside Profile, two screens away from where its result shows. The Pipeline hero loaded a 3D galaxy on every visit.
+
+**Decision.** Postings and watched boards move to an "Add jobs" section at the foot of Matches; Profile keeps facts, resume, referrals and hiring contacts, and is renamed "Your profile". The galaxy is behind "Show as a map" and loads only then. NextBestAction on Home stays: it points across both worlds, while Today is the full task list, so they are a pointer and its destination, not a duplicate.
+
+**Rollback.** Revert the commit.
+

@@ -351,3 +351,6 @@
     transition: none;
   }
 }
+
+.cp-hero-flat { grid-template-columns: 1fr; min-height: 0; }
+.cp-hero button.link { background: none; border: 0; padding: 0; color: var(--accent, #4f8cff); text-decoration: underline; cursor: pointer; font: inherit; }
