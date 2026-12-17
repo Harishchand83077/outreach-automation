@@ -52,7 +52,12 @@ export default function People({ onError, onToast }) {
             {people.data.people.map((row) => (
               <li key={row.id} className="list-row">
                 <div>
-                  <strong>{row.full_name}</strong>
+                  <strong>{row.full_name}</strong>{" "}
+                  {row.relevance >= 25 ? (
+                    <span className="chip" title="Matches your profile facts">
+                      fits you · {row.matched.slice(0, 3).join(", ")}
+                    </span>
+                  ) : null}
                   <div className="muted">
                     {[row.headline, row.company_name].filter(Boolean).join(" / ")}
                   </div>

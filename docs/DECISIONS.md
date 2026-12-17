@@ -5974,3 +5974,28 @@ No migration.
 
 **Rollback.** Revert.
 
+## ADR-126: From a market headline to scored postings, shortlisted by profile (2026-12-18)
+
+**Context.** Market items (funding, hiring) sat in a list; the owner had to type each company's
+website and nothing connected them to Matches. People saved from the extension were unranked.
+
+**Decision.** (1) *Shortlist*: `domain/profile_match.py` turns the owner's **confirmed** profile facts
+into keywords and scores an item by distinct matches. No model, so the reason is shown ("fits you ·
+payments"); items are listed best fit first. (2) *Research* (`services/market/research.py`, job
+`research_market_company`, no migration): for a shortlisted funding or hiring item (at most 5 per feed
+read, or by pressing Research) the worker reads the story's links, takes the domain whose homepage
+actually names the company (`domain/discovery.py`), reads the homepage and careers page for a
+Greenhouse, Lever or Ashby board link, and adds the company to the watchlist with that board. (3) The
+existing daily poll stores the board's postings and the existing scorer puts the fits on Matches, so
+this *is* the job-post workflow. The result (site and board found, site only, or nothing) is recorded
+as an audit event and shown on the item. (4) People: `GET /people` ranks saved people by the same
+keywords and shows "fits you".
+
+**Limits, on purpose.** Public company pages only, through the existing safe, robots-respecting
+`Fetcher`. LinkedIn is never fetched by the server (rule 4); a company's LinkedIn is read through the
+owner's own supervised extension. Looking up a person's email stays a button press or the capped
+autopilot (ADR-041, ADR-087): no credit is spent by this flow. A wrong guess is avoided by requiring
+the homepage to name the company; no match means nothing is watched.
+
+**Rollback.** Revert. The watched boards it added remain and can be removed on Signals.
+

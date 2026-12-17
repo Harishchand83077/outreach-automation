@@ -23,6 +23,7 @@ from app.db.queue import JobKind
 from app.db.repo import OrgContext
 from app.domain import market
 from app.services.autopilot import scoring as autopilot_scoring
+from app.services.market import research
 
 FEEDS: tuple[tuple[str, str], ...] = (
     ("inc42", "https://inc42.com/feed/"),
@@ -151,15 +152,23 @@ async def run(
     """Read every feed once. A feed that is down is skipped, never an error for the others."""
     own = client is None
     http = client or httpx.AsyncClient(timeout=15.0)
-    totals: dict[str, Any] = {"funding": 0, "layoff": 0, "hiring": 0, "feeds_failed": 0}
+    totals: dict[str, Any] = {
+        "funding": 0,
+        "layoff": 0,
+        "hiring": 0,
+        "feeds_failed": 0,
+        "research": 0,
+    }
     try:
         for source, url in FEEDS:
             data = await _get(http, url, market.MAX_FEED_BYTES)
             if data is None:
                 totals["feeds_failed"] += 1
                 continue
-            for row in await _store(session, org_id, source, market.parse_feed(data)):
+            stored = await _store(session, org_id, source, market.parse_feed(data))
+            for row in stored:
                 totals[row.kind] += 1
+            totals["research"] += await research.enqueue_shortlisted(session, org_id, stored)
         listing = await _get(http, HN_SEARCH, MAX_HN_BYTES)
         if listing is None:
             totals["feeds_failed"] += 1

@@ -1,12 +1,20 @@
 // The market (ADR-123): who raised money, who is laying off, who is hiring, read once a day from
 // public feeds. **Nothing here sends or fetches.** Watching a company hands it to the existing
-// signals and job flow; the company's website is typed by you because a headline does not carry one.
+// signals and job flow. Items are ranked by how well they match your profile facts; a match is
+// researched by the worker (the company's own site, its careers page, any Greenhouse, Lever or Ashby
+// board), and a board it finds is watched, so its postings are scored on Matches (ADR-126).
 
 import { useState } from "react";
 
 import { postJson } from "./api";
 import { useLoad } from "./useLoad";
 import { Empty, Icons, PageHeader, SkeletonList } from "./ui";
+
+const OUTCOME = {
+  watching_board: (r) => `Found ${r.domain} and watching its job board (${r.boards.join(", ")}). Postings will be scored on Matches.`,
+  site_only: (r) => `Found ${r.domain}, but no job board on it. Add the company under Signals to follow its careers page.`,
+  no_site: () => "Could not find a site that names this company, so nothing was watched.",
+};
 
 const KINDS = [
   { id: "funding", label: "Raised money" },
@@ -34,6 +42,7 @@ export default function Market({ onError, onToast }) {
     }
   }
 
+  const hasProfile = events.data?.has_profile;
   const rows = (events.data?.events ?? []).filter((e) =>
     `${e.company_name} ${e.title} ${e.summary ?? ""}`.toLowerCase().includes(query.toLowerCase()),
   );
@@ -42,8 +51,15 @@ export default function Market({ onError, onToast }) {
     <>
       <PageHeader icon={Icons.signal} eyebrow="Discover" title={<>Market</>}>
         Funding, layoffs and hiring from public feeds, read once a day. Watch a company to follow
-        its hiring; hiring posts in India are already scored on Matches.
+        its hiring; hiring posts in India are already scored on Matches. Items that match your
+        profile are listed first and researched for you.
       </PageHeader>
+      {events.data && !hasProfile ? (
+        <p className="hint">
+          Add and confirm facts about yourself under Your profile, and this list will rank by what
+          fits you and research the best matches.
+        </p>
+      ) : null}
       <div className="segmented" role="tablist">
         {KINDS.map((k) => (
           <button
@@ -76,15 +92,34 @@ export default function Market({ onError, onToast }) {
             <li key={e.id} className="card market-row">
               <div>
                 <strong>{e.company_name}</strong>{" "}
-                {e.amount ? <span className="chip">{e.amount}</span> : null}
+                {e.amount ? <span className="chip">{e.amount}</span> : null}{" "}
+                {e.relevance >= 25 ? (
+                  <span className="chip" title={`Matched your profile: ${e.matched.join(", ")}`}>
+                    fits you · {e.matched.slice(0, 3).join(", ")}
+                  </span>
+                ) : null}
                 <p>
                   <a href={e.url} target="_blank" rel="noreferrer noopener">
                     {e.title}
                   </a>
                 </p>
                 {e.summary ? <p className="muted">{e.summary.slice(0, 220)}</p> : null}
+                {e.research ? (
+                  <p className="hint">{(OUTCOME[e.research.outcome] ?? (() => ""))(e.research)}</p>
+                ) : null}
               </div>
               <div className="market-actions">
+                {e.kind !== "layoff" && !e.research ? (
+                  <button
+                    type="button"
+                    disabled={busy === e.id}
+                    onClick={() =>
+                      act(e.id, "research", null, "Researching this company. Check back in a minute.")
+                    }
+                  >
+                    Research
+                  </button>
+                ) : null}
                 {e.kind !== "layoff" ? (
                   <>
                     <input

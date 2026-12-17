@@ -65,6 +65,7 @@ from app.services.jobposts.feeds import FeedError
 from app.services.jobposts.intake import close_missing, store
 from app.services.lifecycle import followup_number
 from app.services.market import poll as market_poll
+from app.services.market import research as market_research
 from app.services.reply.drafter import draft_reply
 from app.services.research import chain
 from app.services.research.fetcher import Fetcher
@@ -913,6 +914,17 @@ async def handle_poll_market(ctx: WorkerContext, session: AsyncSession, job: Job
     logger.info("market feeds read", extra=totals)
 
 
+async def handle_research_market_company(
+    ctx: WorkerContext, session: AsyncSession, job: Job
+) -> None:
+    """Find one shortlisted company's site and job board, and watch it (ADR-126)."""
+    raw = str((job.payload or {}).get("event_id") or "")
+    if not raw:
+        raise PermanentFailure("a market research job needs an event id")
+    result = await market_research.run(session, job.org_id, uuid.UUID(raw))
+    logger.info("market company researched", extra={"outcome": result.get("outcome")})
+
+
 async def handle_poll_github_org(ctx: WorkerContext, session: AsyncSession, job: Job) -> None:
     """Count a watched organisation's public pushes and flag a burst (ADR-115).
 
@@ -963,6 +975,7 @@ HANDLERS: dict[str, Handler] = {
     JobKind.POLL_CAREERS_PAGE: handle_poll_careers_page,
     JobKind.POLL_GITHUB_ORG: handle_poll_github_org,
     JobKind.POLL_MARKET: handle_poll_market,
+    JobKind.RESEARCH_MARKET_COMPANY: handle_research_market_company,
     JobKind.TAILOR_RESUME: handle_tailor_resume,
     JobKind.SCORE_FIT: handle_score_fit,
     JobKind.PURSUE_POSTING: handle_pursue_posting,
